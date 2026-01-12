@@ -16,11 +16,15 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import Image from '@lucide/svelte/icons/image';
 
+	import { jsPDF } from 'jspdf';
+	import { toPng } from 'html-to-image';
+
 	import type { GenerateTask } from '$lib/generation';
 	import { KumikoGenerator } from '$lib/generation';
 	import { KUMIKO_PATTERNS } from '$lib/patterns';
 
 	let isDragging = $state(false);
+	let isExporting = $state(false);
 
 	let generator: KumikoGenerator | null = null;
 	let extractedTasks: GenerateTask[] = []; // Store tasks for live re-generation
@@ -208,6 +212,98 @@
 
 		return { patterns, colors };
 	});
+
+	async function handleExportPlans() {
+		isExporting = true;
+		try {
+			const pdf = new jsPDF({
+				orientation: 'landscape',
+				unit: 'mm',
+				format: 'a4'
+			});
+
+			const pageWidth = pdf.internal.pageSize.getWidth();
+			const pageHeight = pdf.internal.pageSize.getHeight();
+			const margin = 10;
+
+			// --- Page 1: Panel Preview ---
+			const previewEl = document.getElementById('kumiko-preview-container');
+			if (previewEl) {
+				pdf.setFontSize(18);
+				pdf.text('Kumiko Panel Preview', margin, margin + 5);
+
+				// Capture high res
+				const imgData = await toPng(previewEl, {
+					pixelRatio: 2,
+					backgroundColor: '#ffffff'
+				});
+
+				const imgProps = pdf.getImageProperties(imgData);
+				const contentWidth = pageWidth - margin * 2;
+				const contentHeight = pageHeight - margin * 3; // Leave space for title
+
+				const ratio = Math.min(contentWidth / imgProps.width, contentHeight / imgProps.height);
+				const width = imgProps.width * ratio;
+				const height = imgProps.height * ratio;
+
+				const x = margin + (contentWidth - width) / 2;
+				const y = margin + 15;
+
+				pdf.addImage(imgData, 'PNG', x, y, width, height);
+
+				pdf.setFontSize(10);
+				pdf.text(
+					`Grid: ${wizardState.config.cols}x${wizardState.config.rows} • Density: ${wizardState.config.density}`,
+					margin,
+					y + height + 10
+				);
+			}
+
+			// --- Page 2: BOM ---
+			const bomEl = document.getElementById('kumiko-bom-container');
+			if (bomEl) {
+				pdf.addPage();
+				pdf.setFontSize(18);
+				pdf.text('Piece List & Assembly BOM', margin, margin + 5);
+
+				const imgData = await toPng(bomEl, {
+					pixelRatio: 2,
+					backgroundColor: '#ffffff'
+				});
+				const imgProps = pdf.getImageProperties(imgData);
+
+				// Fit to width, let height flow
+				const contentWidth = pageWidth - margin * 2;
+				const ratio = contentWidth / imgProps.width;
+				const width = contentWidth;
+				const height = imgProps.height * ratio;
+
+				// If height > page, we might cut off. For now assume it fits or scale down.
+				if (height > pageHeight - 30) {
+					const fitRatio = Math.min(
+						contentWidth / imgProps.width,
+						(pageHeight - 30) / imgProps.height
+					);
+					pdf.addImage(
+						imgData,
+						'PNG',
+						margin,
+						20,
+						imgProps.width * fitRatio,
+						imgProps.height * fitRatio
+					);
+				} else {
+					pdf.addImage(imgData, 'PNG', margin, 20, width, height);
+				}
+			}
+
+			pdf.save('kumiko-plans.pdf');
+		} catch (e) {
+			console.error('Export failed', e);
+		} finally {
+			isExporting = false;
+		}
+	}
 </script>
 
 <div class="space-y-6">
@@ -331,6 +427,7 @@
 					)
 				-->
 				<div
+					id="kumiko-preview-container"
 					style="
                         width: min(100%, 1000px, calc(80dvh * {frameRect.width} / {frameRect.height})); 
                         aspect-ratio: {frameRect.width} / {frameRect.height}; 
@@ -414,11 +511,15 @@
 			<Card>
 				<CardHeader class="flex flex-row items-center justify-between">
 					<CardTitle>Piece List & Assembly BOM</CardTitle>
-					<Button variant="secondary" size="sm">
-						<Download class="mr-2 h-4 w-4" /> Export Plans
+					<Button variant="secondary" size="sm" onclick={handleExportPlans} disabled={isExporting}>
+						{#if isExporting}
+							<Loader2 class="mr-2 h-4 w-4 animate-spin" /> Generating...
+						{:else}
+							<Download class="mr-2 h-4 w-4" /> Export Plans
+						{/if}
 					</Button>
 				</CardHeader>
-				<CardContent>
+				<CardContent id="kumiko-bom-container">
 					<Table>
 						<TableHeader>
 							<TableRow>
