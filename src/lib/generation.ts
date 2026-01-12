@@ -660,10 +660,63 @@ export class KumikoGenerator {
 				: { r: 0, g: 0, b: 0 };
 		};
 
-		const palette = availableColors.map((c) => ({
-			hex: c,
-			rgb: hexToRgb(c)
-		}));
+		// Helper: RGB to LAB color space (perceptual)
+		const rgbToLab = (r: number, g: number, b: number) => {
+			// Normalize RGB to 0-1
+			let rNorm = r / 255;
+			let gNorm = g / 255;
+			let bNorm = b / 255;
+
+			// Convert to linear RGB
+			rNorm = rNorm > 0.04045 ? Math.pow((rNorm + 0.055) / 1.055, 2.4) : rNorm / 12.92;
+			gNorm = gNorm > 0.04045 ? Math.pow((gNorm + 0.055) / 1.055, 2.4) : gNorm / 12.92;
+			bNorm = bNorm > 0.04045 ? Math.pow((bNorm + 0.055) / 1.055, 2.4) : bNorm / 12.92;
+
+			// Convert to XYZ (D65 illuminant)
+			const x = rNorm * 0.4124564 + gNorm * 0.3575761 + bNorm * 0.1804375;
+			const y = rNorm * 0.2126729 + gNorm * 0.7151522 + bNorm * 0.072175;
+			const z = rNorm * 0.0193339 + gNorm * 0.119192 + bNorm * 0.9503041;
+
+			// Normalize by D65 white point
+			const xn = x / 0.95047;
+			const yn = y / 1.0;
+			const zn = z / 1.08883;
+
+			// Convert to LAB
+			const f = (t: number) => (t > 0.008856 ? Math.pow(t, 1 / 3) : 7.787 * t + 16 / 116);
+			const labL = 116 * f(yn) - 16;
+			const labA = 500 * (f(xn) - f(yn));
+			const labB = 200 * (f(yn) - f(zn));
+
+			return { L: labL, a: labA, b: labB };
+		};
+
+		// Helper: Calculate perceptual color distance (CIEDE2000 simplified)
+		const labDistance = (
+			lab1: { L: number; a: number; b: number },
+			lab2: { L: number; a: number; b: number }
+		) => {
+			const dL = lab1.L - lab2.L;
+			const da = lab1.a - lab2.a;
+			const db = lab1.b - lab2.b;
+			// Simplified Euclidean distance in LAB space
+			// For better accuracy, could use full CIEDE2000 formula
+			return Math.sqrt(dL * dL + da * da + db * db);
+		};
+
+		const palette = availableColors.map((c) => {
+			const rgb = hexToRgb(c);
+			return {
+				hex: c,
+				rgb,
+				lab: rgbToLab(rgb.r, rgb.g, rgb.b)
+			};
+		});
+
+		// Floyd-Steinberg Error Diffusion
+		// Track accumulated error for each cell (row, col) -> brightness error
+		const errorMap = new Map<string, number>();
+		const getErrorKey = (r: number, c: number) => `${r},${c}`;
 
 		for (const task of tasks) {
 			// 1. Average Color of Target
@@ -691,23 +744,23 @@ export class KumikoGenerator {
 			// Map 255 -> 0, 0 -> 1.
 			const targetDarkness = 1.0 - targetBrightness / 255.0;
 
+			// Add accumulated error from Floyd-Steinberg dithering
+			const errorKey = getErrorKey(task.row, task.col);
+			const accumulatedError = errorMap.get(errorKey) || 0;
+			const adjustedDarkness = Math.max(0, Math.min(1, targetDarkness + accumulatedError));
+
 			// Apply Density Multiplier to Input
 			// If slider is low (0.5), we treat input as lighter -> lower density pattern
 			// If slider is high (1.5), we treat input as darker -> higher density pattern
-			const adjustedTargetWeight = targetDarkness * densityMultiplier;
+			const adjustedTargetWeight = adjustedDarkness * densityMultiplier;
 
-			// 2. Pick Best Material (Hue Close-ness)
-			// For gradient from Green to White, the "White" part effectively has no chroma.
-			// If lightness is high, picking color is unstable.
-			// But we should just pick the closest palette color in RGB space.
+			// 2. Pick Best Material using Perceptual LAB color space
+			const targetLab = rgbToLab(r, g, b);
 			let bestColor = palette[0].hex;
 			let minColorDist = Infinity;
 
 			for (const color of palette) {
-				const dr = r - color.rgb.r;
-				const dg = g - color.rgb.g;
-				const db = b - color.rgb.b;
-				const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+				const dist = labDistance(targetLab, color.lab);
 				if (dist < minColorDist) {
 					minColorDist = dist;
 					bestColor = color.hex;
@@ -753,6 +806,26 @@ export class KumikoGenerator {
 				color: bestColor,
 				error: minWeightDist
 			});
+
+			// Floyd-Steinberg Error Diffusion
+			// Calculate the brightness error (what we wanted vs what we got)
+			const chosenWeight = patternWeights.get(bestPid) || 0;
+			const brightnessError = adjustedTargetWeight - chosenWeight;
+
+			// Distribute error to neighbors using Floyd-Steinberg coefficients
+			// Standard pattern:     X   7/16
+			//               3/16 5/16 1/16
+			// For triangular grid, we adapt to: right, down-left, down, down-right
+			const distributeError = (r: number, c: number, weight: number) => {
+				const key = getErrorKey(r, c);
+				errorMap.set(key, (errorMap.get(key) || 0) + brightnessError * weight);
+			};
+
+			// Distribute to neighbors (adjust based on grid topology)
+			distributeError(task.row, task.col + 1, 7 / 16); // Right
+			distributeError(task.row + 1, task.col - 1, 3 / 16); // Down-Left
+			distributeError(task.row + 1, task.col, 5 / 16); // Down
+			distributeError(task.row + 1, task.col + 1, 1 / 16); // Down-Right
 		}
 		return results;
 	}
