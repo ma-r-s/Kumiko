@@ -3,10 +3,31 @@
 	import { KUMIKO_PATTERNS } from '$lib/patterns';
 	import Check from '@lucide/svelte/icons/check';
 
-	import { Switch } from "$lib/components/ui/switch";
-    import { Label } from "$lib/components/ui/label";
+	import { Switch } from '$lib/components/ui/switch';
+	import { Label } from '$lib/components/ui/label';
+	import { Button } from '$lib/components/ui/button';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import CheckSquare from '@lucide/svelte/icons/check-square';
+	import Square from '@lucide/svelte/icons/square';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 
-    let showBorders = $state(true);
+	let showBorders = $state(true);
+
+	function selectAll() {
+		// Select all patterns
+		wizardState.config.availablePatterns = KUMIKO_PATTERNS.map((p) => p.id);
+	}
+
+	function selectStable() {
+		// Select only patterns that don't need glue
+		wizardState.config.availablePatterns = KUMIKO_PATTERNS.filter((p) => !p.needsGlue).map(
+			(p) => p.id
+		);
+	}
+
+	function selectNone() {
+		wizardState.config.availablePatterns = [];
+	}
 
 	function togglePattern(id: string) {
 		if (wizardState.config.availablePatterns.includes(id)) {
@@ -21,17 +42,38 @@
 
 <div class="space-y-6">
 	<div class="flex items-center justify-between">
-        <div class="space-y-1">
-            <h2 class="text-2xl font-semibold tracking-tight">Select Patterns</h2>
-            <p class="text-muted-foreground">
-                Click directly on the inserts you want to include in your panel generation.
-            </p>
-        </div>
-        <div class="flex items-center space-x-2">
-            <Switch id="show-borders" bind:checked={showBorders} />
-            <Label for="show-borders">Show Frame</Label>
-        </div>
-    </div>
+		<div class="space-y-1">
+			<h2 class="text-2xl font-semibold tracking-tight">Select Patterns</h2>
+			<p class="text-muted-foreground">
+				Click directly on the inserts you want to include in your panel generation.
+			</p>
+		</div>
+		<div class="flex items-center space-x-6">
+			<!-- Bulk Actions -->
+			<div class="flex items-center space-x-2">
+				<Button variant="outline" size="sm" class="gap-2" onclick={selectAll}>
+					<CheckSquare class="h-4 w-4" />
+					All
+				</Button>
+				<Button variant="outline" size="sm" class="gap-2" onclick={selectStable}>
+					<ShieldCheck class="h-4 w-4" />
+					Stable Only
+				</Button>
+				<Button variant="outline" size="sm" class="gap-2" onclick={selectNone}>
+					<Square class="h-4 w-4" />
+					None
+				</Button>
+			</div>
+
+			<div class="h-6 w-px bg-border"></div>
+
+			<!-- View Toggle -->
+			<div class="flex items-center space-x-2">
+				<Switch id="show-borders" bind:checked={showBorders} />
+				<Label for="show-borders">Show Frame</Label>
+			</div>
+		</div>
+	</div>
 
 	<div class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 		{#each KUMIKO_PATTERNS as pattern (pattern.id)}
@@ -55,6 +97,16 @@
 						</div>
 					{/if}
 
+					<!-- Glue Warning Indicator -->
+					{#if pattern.needsGlue}
+						<div
+							class="absolute top-2 left-2 z-10 flex h-6 w-6 animate-in items-center justify-center rounded-full bg-amber-100 text-amber-600 shadow-sm zoom-in-50"
+							title="This pattern requires glue to assemble"
+						>
+							<TriangleAlert class="h-3.5 w-3.5" />
+						</div>
+					{/if}
+
 					<!-- SVG Representation -->
 					<div
 						class="flex h-full w-full items-center justify-center p-4"
@@ -67,24 +119,24 @@
 							class="h-full w-full text-foreground"
 							class:text-primary={isSelected}
 						>
-                            <!-- Triangle Clip Path for "Frame Hiding" -->
-                            <defs>
-                                <clipPath id="frame-clip-{pattern.id}">
-                                     <!-- 
+							<!-- Triangle Clip Path for "Frame Hiding" -->
+							<defs>
+								<clipPath id="frame-clip-{pattern.id}">
+									<!-- 
                                         Triangle Vertices: 144,0 | 288,250 | 0,250 
-                                        Centroid approx at 144, 166. 
-                                        Scale 0.85 to inset.
+                                        Calculated Geometric Inset:
+                                        Top Y: 11 (Just past the 8px stroke miter limit)
+                                        Bottom Y: 245 (Kept minimal as requested)
+                                        Side X: 8/280
                                      -->
-                                     <path 
-                                        d="M144.037 10 L278 240 L10 240 Z"
-                                     />
-                                     <!-- Note: Using manual coordinates for safety instead of transform which can be flaky in some browsers inside clipPath -->
-                                </clipPath>
-                            </defs>
-                            
-                            <g clip-path={!showBorders ? `url(#frame-clip-${pattern.id})` : undefined}>
-							    {@html pattern.path}
-                            </g>
+									<path d="M144.037 11 L280 245 L8 245 Z" />
+									<!-- Note: Using manual coordinates for safety instead of transform which can be flaky in some browsers inside clipPath -->
+								</clipPath>
+							</defs>
+
+							<g clip-path={!showBorders ? `url(#frame-clip-${pattern.id})` : undefined}>
+								{@html pattern.path}
+							</g>
 						</svg>
 					</div>
 				</div>

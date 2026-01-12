@@ -70,7 +70,7 @@ async function main() {
 					description = `Standard ${name.split(' ')[0]} pattern`;
 				} else if (type === 'lettered') {
 					// a, b, c -> Pattern A, Pattern B
-					name = `Pattern ${id.toUpperCase()}`;
+					name = id.toUpperCase();
 					description = 'Geometric variation';
 				}
 
@@ -88,7 +88,38 @@ async function main() {
 	await processDir('src/components/patterns/named', 'named');
 	await processDir('src/components/patterns', 'lettered');
 
-	console.log(`Found ${patterns.length} patterns.`);
+	// --- RENAME LOGIC ---
+	// User requested "numbers as their names".
+	// We will sort them alphabetically (so the order is stable) and assign sequential numbers.
+	// Order: Named patterns first (Asa.. Kur.. Misc..) then lettered?
+	// Or just one big list of 1..N
+	// Let's iterate and re-assign 'name' to the index.
+
+	// Sort logic:
+	// We already sorted by filename inside processDir, but we have two batches.
+	// Let's sort the combined list.
+	patterns.sort((a, b) => {
+		// We want 'asanoha' etc first, then 'a','b','c' (or alphabetical by ID is fine)
+		return a.id.localeCompare(b.id);
+	});
+
+	// Remove 'k' (user request)
+	// Remove 'e' (empty pattern) - or keep it as non-selectable?
+	// User said "e is supposed to be empty... we'll see if that affects anything".
+	// I'll filter out 'k' explicitly.
+	const validPatterns = patterns.filter((p) => p.id !== 'k');
+
+	// Assign numbers 1..N
+	const GLUE_PATTERNS = ['17', '21', '34', '43', '45', '46'];
+
+	validPatterns.forEach((p, index) => {
+		const newId = `${index + 1}`;
+		p.id = newId;
+		p.name = newId;
+		p.needsGlue = GLUE_PATTERNS.includes(newId);
+	});
+
+	console.log(`Found ${validPatterns.length} patterns.`);
 
 	// Create the TS file content
 	const fileContent = `export interface KumikoPatternDef {
@@ -97,13 +128,16 @@ async function main() {
 	description: string;
     path: string; // Full SVG content including border
     viewBox: string;
+    needsGlue: boolean;
 }
 
-export const KUMIKO_PATTERNS: KumikoPatternDef[] = ${JSON.stringify(patterns, null, 4)};
+export const KUMIKO_PATTERNS: KumikoPatternDef[] = ${JSON.stringify(validPatterns, null, 4)};
 `;
 
 	writeFileSync(OUT_FILE, fileContent);
-	console.log(`Successfully wrote to ${OUT_FILE}`);
+	// Also save as JSON for the python generator
+	writeFileSync('src/lib/patterns.json', JSON.stringify(validPatterns, null, 4));
+	console.log(`Successfully wrote to ${OUT_FILE} and src/lib/patterns.json`);
 }
 
 main().catch(console.error);
