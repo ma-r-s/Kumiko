@@ -395,15 +395,36 @@ export class KumikoGenerator {
 	/**
 	 * Step 3: Solve. Find best candidate for each task.
 	 */
-	public solve(tasks: GenerateTask[]): GenerationResult[] {
+	public solve(tasks: GenerateTask[], density = 0.8): GenerationResult[] {
 		const results: GenerationResult[] = [];
+
+		// Defines the "Empty" candidate error threshold
+		// If density is 1.0 (max), penalty is 0, normal RMSE applies.
+		// If density is 0.0 (min), penalty is huge, Empty (white) wins unless pattern is PERFECT match.
+
+		// Typical RMSE for a pattern vs white:
+		// A black pattern on white vs white background = RMSE ~ 20-50?
+		// We want to give "Empty" a bonus.
+		// Or penalize "Pattern".
+
+		// Let's use a "Bonus to Empty" approach.
+		// AdjustedEmptyError = EmptyError * density
+		// If density is 0.1, EmptyError is 10% of reality -> Very easy to pick empty.
+		// If density is 1.0, EmptyError is 100% of reality -> Pure comparison.
+
+		// We need an "Empty" candidate buffer (White).
+		// Since all our candidates are rendered on white, "Empty" is just a white buffer.
+		const emptyBuffer = new Uint8ClampedArray(SAMPLE_SIZE * TRIANGLE_HEIGHT * 4).fill(255);
+		// Alpha of canvas is technically transparent?
+		// In resampleTriangle we fill white. So image data is filled with image pixels (opaque).
+		// In precomputeAtlas we fill white.
+		// So comparison is always opaque.
 
 		for (const task of tasks) {
 			let bestError = Infinity;
-			let bestCandidate = this.candidates[0];
+			let bestCandidate: RenderedCandidate | null = null; // null = empty
 
-			// Optimization: If target is pure white/transparent, skip?
-
+			// 1. Check Pattern Candidates
 			for (const cand of this.candidates) {
 				const err = this.calculateRMSE(task.targetBuffer, cand.buffer);
 				if (err < bestError) {
@@ -412,13 +433,36 @@ export class KumikoGenerator {
 				}
 			}
 
+			// 2. Check Empty (No Insert)
+			const emptyError = this.calculateRMSE(task.targetBuffer, emptyBuffer);
+
+			// Apply Density Bias
+			// "Density" controls how hard it is to beat "Empty".
+			// We scale the Empty Error.
+			// If Density is Low (0.0), EmptyError becomes Small (0.0). Hard for Patterns to beat 0.
+			// If Density is High (1.0), EmptyError is Actual. Patterns can beat it naturally.
+
+			const adjustedEmptyError = emptyError * density; // Simple linear scaling
+
+			// Also, maybe we want a minimum threshold?
+			// If the image is PURE WHITE, emptyError is 0. Patterns > 0. Empty wins naturally.
+			// If image is LIGHT GRAY, emptyError is 5. Pattern is 10. Empty wins.
+			// If image is BLACK LINE, emptyError is 50. Pattern matching line is 10. Pattern wins.
+
+			// If we reduce emptyError to 0.5 * 50 = 25. Pattern (10) still wins.
+			// If density 0.1, emptyError = 5. Pattern (10) loses. Empty wins!
+
+			if (adjustedEmptyError < bestError) {
+				bestCandidate = null; // Pick Empty
+			}
+
 			results.push({
 				row: task.row,
 				col: task.col,
-				patternId: bestCandidate.patternId,
-				rotation: bestCandidate.rotation,
-				color: bestCandidate.color,
-				error: bestError
+				patternId: bestCandidate ? bestCandidate.patternId : '', // Empty ID
+				rotation: bestCandidate ? bestCandidate.rotation : 0,
+				color: bestCandidate ? bestCandidate.color : 'transparent',
+				error: bestCandidate ? bestError : emptyError
 			});
 		}
 		return results;
@@ -445,7 +489,7 @@ export class KumikoGenerator {
 	}
 }
 
-interface GenerateTask {
+export interface GenerateTask {
 	row: number;
 	col: number;
 	isDown: boolean;

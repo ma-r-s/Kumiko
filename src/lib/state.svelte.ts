@@ -11,8 +11,7 @@ export interface KumikoState {
 	availablePatterns: KumikoPattern[];
 	colors: string[];
 	gridColor: string; // New: Color of the main framework
-	backImageOpacity: number; // New: Visibility of background
-	image: string | null;
+	backImageOpacity: number; // New: Visibility of background    density: number; // 0 to 1, threshold for adding inserts	image: string | null;
 	isGenerating: boolean;
 	hasGenerated: boolean;
 	generatedPieces: Record<string, number>;
@@ -33,6 +32,7 @@ function createWizardState() {
 		colors: ['#FFFFFF', '#000000', '#D2B48C'], // Default wood color
 		gridColor: '#E6D7C3', // Light wood
 		backImageOpacity: 0.3,
+		density: 1.0, // Default to neutral density (1.0 = no bias)
 		image: null,
 		isGenerating: false,
 		hasGenerated: false,

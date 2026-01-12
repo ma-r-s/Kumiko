@@ -20,14 +20,18 @@
 	let debugAtlasInfo = $state<string | null>(null);
 	let debugSampleInfo = $state<string | null>(null);
 
+	let generator: KumikoGenerator | null = null;
+	let extractedTasks: any[] = []; // Store tasks for live re-generation
+
 	// Real generation function
 	async function generatePattern() {
 		wizardState.config.isGenerating = true;
 		debugAtlasInfo = null;
 		debugSampleInfo = null;
+		extractedTasks = [];
 
 		try {
-			const generator = new KumikoGenerator();
+			generator = new KumikoGenerator();
 
 			// 1. Precompute Atlas
 			await generator.precomputeAtlas(
@@ -37,39 +41,20 @@
 			debugAtlasInfo = generator.getAtlasDebugURL();
 
 			// 2. Extract Data (if image exists)
-			let tasks = [];
 			if (wizardState.config.image) {
-				// Determine image dimensions.
-				// Since `image` is a Base64 string or URL, we need to load it to get dims
-				// The extractTargets function handles loading.
-				// We mock width/height for the call? No, it loads the image.
-				tasks = await generator.extractTargets(
+				extractedTasks = await generator.extractTargets(
 					{ src: wizardState.config.image, width: 0, height: 0 },
 					wizardState.config
 				);
 				debugSampleInfo = generator.getSamplesDebugURL();
 			} else {
 				console.warn('No image provided. Skipping generation logic.');
-				// Fallback: Random assignment or empty?
-				wizardState.config.hasGenerated = true;
-				wizardState.config.isGenerating = false;
-				return;
+				wizardState.config.hasGenerated = true; // Still allow showing empty grid
 			}
 
-			// 3. Solve
-			const results = generator.solve(tasks);
-			wizardState.config.layout = results;
+			// 3. Solve (Initial)
+			reSolve();
 
-			// 4. Summarize BOM
-			const pieces: Record<string, number> = {};
-			results.forEach((r) => {
-				const patName = KUMIKO_PATTERNS.find((p) => p.id === r.patternId)?.name || r.patternId;
-				const key = `${patName}`; // Group by Pattern Name
-				// Group by Color too? Maybe later.
-				pieces[key] = (pieces[key] || 0) + 1;
-			});
-
-			wizardState.config.generatedPieces = pieces;
 			wizardState.config.hasGenerated = true;
 		} catch (e) {
 			console.error('Generation failed', e);
@@ -77,6 +62,34 @@
 			wizardState.config.isGenerating = false;
 		}
 	}
+
+	function reSolve() {
+		if (!generator) return;
+
+		const results = generator.solve(extractedTasks, wizardState.config.density);
+
+		// 4. Summarize BOM
+		const pieces: Record<string, number> = {};
+		results.forEach((r) => {
+			if (!r.patternId) return; // Skip empty
+			const patName = KUMIKO_PATTERNS.find((p) => p.id === r.patternId)?.name || r.patternId;
+			const key = `${patName}`;
+			pieces[key] = (pieces[key] || 0) + 1;
+		});
+
+		wizardState.config.generatedPieces = pieces;
+		wizardState.config.layout = results;
+	}
+
+	// Watch density for live updates (only if we have generated and have tasks)
+	$effect(() => {
+		if (wizardState.config.hasGenerated && extractedTasks.length > 0) {
+			// Trigger re-solve on density change
+			// We access density here to subscribe
+			const _d = wizardState.config.density;
+			reSolve();
+		}
+	});
 
 	let triangles = $derived.by(() => {
 		const { cols, rows, colors, startOrientation, layout } = wizardState.config;
@@ -175,6 +188,37 @@
 
 			<Separator class="my-4" />
 
+			<div class="mb-4 grid gap-6 rounded-lg border p-4 sm:grid-cols-2">
+				<div class="space-y-2">
+					<label for="start-density" class="text-sm font-medium">Pattern Density</label>
+					<div class="flex items-center gap-4">
+						<input
+							id="start-density"
+							type="range"
+							min="0"
+							max="2"
+							step="0.1"
+							class="flex-1"
+							bind:value={wizardState.config.density}
+						/>
+						<span class="w-8 text-right font-mono text-sm">{wizardState.config.density}</span>
+					</div>
+					<p class="text-xs text-muted-foreground">Higher values force more patterns.</p>
+				</div>
+
+				<div class="space-y-2">
+					<label for="start-grid-color" class="text-sm font-medium">Grid Color</label>
+					<div class="flex items-center gap-2">
+						<input
+							id="start-grid-color"
+							type="color"
+							class="h-9 w-full cursor-pointer rounded-md border p-1"
+							bind:value={wizardState.config.gridColor}
+						/>
+					</div>
+				</div>
+			</div>
+
 			<Button size="lg" class="w-full" onclick={generatePattern}>Generate Panel</Button>
 		</Card>
 	{:else if wizardState.config.isGenerating}
@@ -211,11 +255,22 @@
 								class="w-20"
 								bind:value={wizardState.config.backImageOpacity}
 							/>
+							<label for="dens" class="border-l pl-2 font-medium">Density:</label>
+							<input
+								id="dens"
+								type="range"
+								min="0"
+								max="2"
+								step="0.1"
+								title="Algorithm Density"
+								class="w-20"
+								bind:value={wizardState.config.density}
+							/>
 						{/if}
 					</div>
 
 					<Button variant="outline" onclick={() => (wizardState.config.hasGenerated = false)}>
-						Regenerate
+						New Settings
 					</Button>
 				</div>
 			</div>
