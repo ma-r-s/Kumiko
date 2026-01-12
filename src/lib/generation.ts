@@ -8,6 +8,7 @@ interface RenderedCandidate {
 	rotation: 0 | 120 | 240;
 	color: string; // Hex
 	buffer: Uint8ClampedArray; // RGBA pixel data
+	weight: number; // 0..1 (How much ink vs white space)
 }
 
 interface GridCellTarget {
@@ -38,6 +39,8 @@ const TRIANGLE_HEIGHT = Math.floor((SAMPLE_SIZE * Math.sqrt(3)) / 2);
 export class KumikoGenerator {
 	private canvas: OffscreenCanvas | HTMLCanvasElement;
 	private ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+	private mask: boolean[] = [];
+	private maskCount: number = 0;
 
 	private candidates: RenderedCandidate[] = [];
 	public lastTasks: GenerateTask[] = []; // Debug storage
@@ -52,6 +55,28 @@ export class KumikoGenerator {
 			this.canvas.height = TRIANGLE_HEIGHT;
 		}
 		this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+
+		// Pre-calculate Triangle Mask
+		this.mask = new Array(SAMPLE_SIZE * TRIANGLE_HEIGHT).fill(false);
+		this.maskCount = 0;
+		for (let y = 0; y < TRIANGLE_HEIGHT; y++) {
+			for (let x = 0; x < SAMPLE_SIZE; x++) {
+				// Barycentric-like checks for Equilateral Triangle pointing UP.
+				// Vertices: Top(S/2, 0), BottomLeft(0, H), BottomRight(S, H)
+				// Left Edge: x >= (S/2) * (1 - y/H)
+				// Right Edge: x <= (S/2) * (1 + y/H)
+				// Note: y goes 0..H
+
+				const normY = y / TRIANGLE_HEIGHT;
+				const leftBound = (SAMPLE_SIZE / 2) * (1 - normY); // 32 -> 0
+				const rightBound = (SAMPLE_SIZE / 2) * (1 + normY); // 32 -> 64
+
+				if (x >= leftBound && x <= rightBound) {
+					this.mask[y * SAMPLE_SIZE + x] = true;
+					this.maskCount++;
+				}
+			}
+		}
 	}
 
 	// --- Debug Helpers ---
@@ -127,6 +152,63 @@ export class KumikoGenerator {
 		const scaleFactor = TRIANGLE_HEIGHT / 250;
 
 		for (const pattern of activePatterns) {
+			// 0. Calculate Pattern Density (Weight)
+			// We render the pattern in Black on White background (Rotation 0) to measure ink coverage.
+			let weight = 0;
+			try {
+				const wHeader = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${pattern.viewBox}" width="288" height="250">`;
+				// Force black stroke, remove existing strokes
+				let wPath = pattern.path.replace(/currentColor/g, 'black');
+				// Strip existing stroke attrs if regex is simple, otherwise rely on group override
+				// But inner attributes override group. So we must replace.
+				wPath = wPath
+					.replace(/stroke="[^"]*"/g, 'stroke="black"')
+					.replace(/stroke-width="[^"]*"/g, 'stroke-width="20"');
+
+				const wSvg = `${wHeader}<g stroke="black" stroke-width="20">${wPath}</g></svg>`;
+				const wImg = await this.loadSVGImage(wSvg);
+
+				this.ctx.save();
+				this.ctx.globalCompositeOperation = 'source-over';
+				this.ctx.fillStyle = 'white';
+				this.ctx.fillRect(0, 0, SAMPLE_SIZE, TRIANGLE_HEIGHT);
+
+				// Clip to Triangle
+				this.ctx.beginPath();
+				this.ctx.moveTo(0, TRIANGLE_HEIGHT);
+				this.ctx.lineTo(SAMPLE_SIZE, TRIANGLE_HEIGHT);
+				this.ctx.lineTo(SAMPLE_SIZE / 2, 0);
+				this.ctx.closePath();
+				this.ctx.clip();
+
+				// Draw Standard Transform
+				const cx = SAMPLE_SIZE / 2;
+				const cy = (TRIANGLE_HEIGHT / 3) * 2;
+				this.ctx.translate(cx, cy);
+				this.ctx.scale(scaleFactor, scaleFactor);
+				this.ctx.translate(-144, -166.5);
+				this.ctx.drawImage(wImg, 0, 0, 288, 250);
+				this.ctx.restore();
+
+				// Measure
+				const wData = this.ctx.getImageData(0, 0, SAMPLE_SIZE, TRIANGLE_HEIGHT).data;
+				let inkPixels = 0;
+				for (let i = 0; i < wData.length; i += 4) {
+					// Only count pixels strictly inside our specific triangle mask
+					// This avoids boundary artifacts being counted as "ink" or "space"
+					if (this.mask[i / 4]) {
+						// Look for deviation from White (255).
+						// Since we drew Black, ink will be dark.
+						// R < 200 => Ink.
+						if (wData[i] < 200) inkPixels++;
+					}
+				}
+				// Normalize by total valid pixels in triangle
+				weight = this.maskCount > 0 ? inkPixels / this.maskCount : 0;
+			} catch (e) {
+				console.warn(`Failed to calc weight for ${pattern.id}`, e);
+			}
+
 			// Helper: Create an Image from the SVG pattern with specific color
 			// We use a thicker stroke for analysis to ensure overlap detection
 			const svgHeader = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${pattern.viewBox}" width="288" height="250">`;
@@ -189,12 +271,13 @@ export class KumikoGenerator {
 						patternId: pattern.id,
 						rotation: rotation as 0 | 120 | 240,
 						color,
-						buffer: imageData.data
+						buffer: imageData.data,
+						weight
 					});
 				}
 			}
 		}
-		console.log(`Atlas ready. ${this.candidates.length} candidates.`);
+		console.log(`Atlas ready. ${this.candidates.length} candidates. Weights computed.`);
 	}
 
 	private loadSVGImage(svgString: string): Promise<HTMLImageElement> {
@@ -239,58 +322,115 @@ export class KumikoGenerator {
 				const s = 10;
 				const h = (s * Math.sqrt(3)) / 2;
 
-				// Match the loop range from Results.svelte to ensure 1:1 mapping
-				// Results.svelte: for (let c = -1; c < 2 * cols + 1; c++)
+				const { rows, cols, startOrientation } = config;
 
-				// Map Grid to Image
-				// We assume Grid covers Image fit-to-width?
-				// Results viewbox is `0 0 cols*s rows*h`.
-				const gridW_units = config.cols * s;
-				const gridH_units = config.rows * h;
+				// Determine Grid Geometry based on Orientation
+				// Horizontal (Up/Down): Width = cols * s, Height = rows * h
+				// Vertical (Left/Right): Width = cols * h, Height = rows * s
+				const isVertical = startOrientation === 'left' || startOrientation === 'right';
+
+				// Viewbox/Grid units
+				const gridW_units = isVertical ? cols * h : cols * s;
+				const gridH_units = isVertical ? rows * s : rows * h;
 
 				const scaleX = imgW / gridW_units;
 				const scaleY = imgH / gridH_units;
 
-				for (let r = 0; r < config.rows; r++) {
-					const yMin = r * h;
+				if (!isVertical) {
+					// --- Horizontal Processing (Up/Down) ---
+					const xOffset = startOrientation === 'up' ? s / 2 : 0; // Default down=0
 
-					// Use same loop range as UI
-					const cMax = config.cols * 2 + 1;
+					for (let r = 0; r < rows; r++) {
+						const yMin = r * h;
+						const cMax = cols * 2 + 1;
 
-					for (let c = -1; c < cMax; c++) {
-						const isDown = (r + c) % 2 === 0;
-						const xBase = c * (s / 2); // Logic from Results.svelte
-						// Note: Results.svelte uses xOffset for orientation. Assuming 'down' (default) xOffset=0.
-						// If 'up', xOffset=s/2.
-						// We should ideally pass orientation to be perfect, but let's stick to default 'down'.
-						// Results.svelte: const xBase = c * (s / 2) + xOffset;
-						// Let's assume orientation 'down' for now (xOffset=0).
+						for (let c = -1; c < cMax; c++) {
+							const xBase = c * (s / 2) + xOffset;
+							
+							// Boundary Check: Exclude partial triangles
+							// xBase is left edge. xBase+s is right edge.
+							// Must be strictly within [0, gridW_units]
+							// Using a small epsilon for float precision
+							if (xBase < -0.01 || xBase + s > gridW_units + 0.01) continue;
 
-						let p1, p2, p3;
+							const isDown = (r + c) % 2 === 0;
+							
+							// Points mapping for debug/resampling
+							// We only need the bounding box for the simple crop, 
+							// but we need precise orientation for the rotation.
+							
+							const p1 = { x: xBase, y: isDown ? yMin : yMin + h }; // Base L
+							const p2 = { x: xBase + s, y: isDown ? yMin : yMin + h }; // Base R
+							const p3 = { x: xBase + s / 2, y: isDown ? yMin + h : yMin }; // Point
 
-						if (isDown) {
-							// Points: TopLeft, TopRight, BottomCenter
-							p1 = { x: xBase * scaleX, y: yMin * scaleY };
-							p2 = { x: (xBase + s) * scaleX, y: yMin * scaleY };
-							p3 = { x: (xBase + s / 2) * scaleX, y: (yMin + h) * scaleY };
-						} else {
-							// Up: BottomLeft, BottomRight, TopCenter
-							p1 = { x: xBase * scaleX, y: (yMin + h) * scaleY };
-							p2 = { x: (xBase + s) * scaleX, y: (yMin + h) * scaleY };
-							p3 = { x: (xBase + s / 2) * scaleX, y: yMin * scaleY };
+							// Scale to Image Space
+							const sP1 = { x: p1.x * scaleX, y: p1.y * scaleY };
+							const sP2 = { x: p2.x * scaleX, y: p2.y * scaleY };
+							const sP3 = { x: p3.x * scaleX, y: p3.y * scaleY };
+
+							const targetBuffer = this.resampleTriangle(srcCtx, sP1, sP2, sP3, isDown ? 'down' : 'up');
+
+							tasks.push({ row: r, col: c, isDown, targetBuffer });
 						}
+					}
+				} else {
+					// --- Vertical Processing (Left/Right) ---
+					// Columns stack horizontally (step h).
+					// Rows stack vertically (step s/2).
+					const yOffset = startOrientation === 'left' ? 0 : s / 2; 
 
-						const targetBuffer = this.resampleTriangle(srcCtx, p1, p2, p3, isDown);
+					for (let c = 0; c < cols; c++) {
+						const xMin = c * h;
+						// const xMax = (c + 1) * h;
 
-						// Only add if it has content (not pure boundary)
-						tasks.push({
-							row: r,
-							col: c,
-							isDown,
-							targetBuffer
-						});
+						for (let r = -1; r < 2 * rows + 1; r++) {
+							const yBase = r * (s / 2) + yOffset;
+
+							// Boundary Check: Exclude partials
+							// yBase is Top edge. yBase+s is Bottom edge.
+							if (yBase < -0.01 || yBase + s > gridH_units + 0.01) continue;
+
+							// Parity determines direction.
+							// In vertical grid, we usually alternate Left (<) and Right (>).
+							// Let's assume standard grid connectivity.
+							const isRight = (r + c) % 2 !== 0; // Tweak this if needed to match visual
+							
+							// Valid Triangle?
+							// Left (<): Point at xMin. Base at xMax.
+							// Right (>): Point at xMax. Base at xMin.
+							
+							// However, our xBase/yBase logic assumes strict grid slots.
+							// x range: [xMin, xMin + h]
+							// y range: [yBase, yBase + s]
+							
+							// If Left (<): Vertices (xMin+h, yBase), (xMin+h, yBase+s), (xMin, yBase+s/2)
+							// If Right (>): Vertices (xMin, yBase), (xMin, yBase+s), (xMin+h, yBase+s/2)
+
+							let p1, p2, p3;
+							
+							if (!isRight) {
+								// Left (<)
+								p1 = { x: xMin + h, y: yBase }; // Top Right (Base Top)
+								p2 = { x: xMin + h, y: yBase + s }; // Bottom Right (Base Bot)
+								p3 = { x: xMin, y: yBase + s / 2 }; // Point Left
+							} else {
+								// Right (>)
+								p1 = { x: xMin, y: yBase }; // Top Left (Base Top)
+								p2 = { x: xMin, y: yBase + s }; // Bottom Left (Base Bot)
+								p3 = { x: xMin + h, y: yBase + s / 2 }; // Point Right
+							}
+
+							const sP1 = { x: p1.x * scaleX, y: p1.y * scaleY };
+							const sP2 = { x: p2.x * scaleX, y: p2.y * scaleY };
+							const sP3 = { x: p3.x * scaleX, y: p3.y * scaleY };
+							
+							const targetBuffer = this.resampleTriangle(srcCtx, sP1, sP2, sP3, isRight ? 'right' : 'left');
+
+							tasks.push({ row: r, col: c, isDown: false, targetBuffer });
+						}
 					}
 				}
+
 				this.lastTasks = tasks; // Store for debug
 				resolve(tasks);
 			};
@@ -310,28 +450,24 @@ export class KumikoGenerator {
 		p1: { x: number; y: number },
 		p2: { x: number; y: number },
 		p3: { x: number; y: number },
-		isDown: boolean
+		orientation: 'up' | 'down' | 'left' | 'right'
 	): Uint8ClampedArray {
 		this.ctx.save();
 		this.ctx.setTransform(1, 0, 0, 1, 0, 0);
 
 		// 1. Fill Background White (Matches Atlas)
-		// This ensures transparency in image = White Paper.
 		this.ctx.fillStyle = 'white';
 		this.ctx.fillRect(0, 0, SAMPLE_SIZE, TRIANGLE_HEIGHT);
 
-		// 2. Define Clip (Standard Up-Triangle)
+		// 2. Define Clip (Standard Up-Triangle: Point Top, Base Bottom)
 		this.ctx.beginPath();
-		this.ctx.moveTo(0, TRIANGLE_HEIGHT);
-		this.ctx.lineTo(SAMPLE_SIZE, TRIANGLE_HEIGHT);
-		this.ctx.lineTo(SAMPLE_SIZE / 2, 0);
+		this.ctx.moveTo(0, TRIANGLE_HEIGHT); // Bottom Left
+		this.ctx.lineTo(SAMPLE_SIZE, TRIANGLE_HEIGHT); // Bottom Right
+		this.ctx.lineTo(SAMPLE_SIZE / 2, 0); // Top Center
 		this.ctx.closePath();
 		this.ctx.clip();
 
 		// 3. Draw Image Patch
-		// Heuristic: Bounding box copy.
-		// We map the bounding box of the source triangle to the bounding box of the dest triangle.
-
 		const minX = Math.min(p1.x, p2.x, p3.x);
 		const maxX = Math.max(p1.x, p2.x, p3.x);
 		const minY = Math.min(p1.y, p2.y, p3.y);
@@ -340,28 +476,27 @@ export class KumikoGenerator {
 		const h = maxY - minY;
 
 		if (w > 0 && h > 0) {
-			// If the source triangle is "Down" (V-shape), we are drawing it into an "Up" (A-shape) clip.
-			// We need to flip the image vertically so the wide part matches the wide base of the A-clip.
-			// Our clip is at the bottom (TRIANGLE_HEIGHT) -> Wide Base.
-			// No, Standard Up-Triangle: Base at Bottom (Y=H), Point at Top (Y=0).
-			// A Down-Triangle Image: Base at Top (MinY), Point at Bottom (MaxY).
+			// Center of Destination
+			const cx = SAMPLE_SIZE / 2;
+			const cy = TRIANGLE_HEIGHT / 2;
 
-			// If we just draw (minY to MaxY) into (0 to H):
-			// Image Top (Base) -> Dest Top (Point).
-			// Image Bottom (Point) -> Dest Bottom (Base).
-			// This is mismatched. We are putting the Base into the Point.
+			this.ctx.translate(cx, cy);
 
-			// We need to Flip Vertical.
-			// Image Top (Base) -> Dest Bottom (Base).
-			// Image Bottom (Point) -> Dest Top (Point).
-
-			if (isDown) {
-				this.ctx.translate(SAMPLE_SIZE / 2, TRIANGLE_HEIGHT / 2);
-				this.ctx.scale(1, -1);
-				this.ctx.translate(-SAMPLE_SIZE / 2, -TRIANGLE_HEIGHT / 2);
+			// Rotate transform
+			if (orientation === 'down') {
+				this.ctx.rotate(Math.PI);
+			} else if (orientation === 'left') {
+				this.ctx.rotate(Math.PI / 2);
+			} else if (orientation === 'right') {
+				this.ctx.rotate(-Math.PI / 2);
 			}
 
-			this.ctx.drawImage(srcCtx.canvas, minX, minY, w, h, 0, 0, SAMPLE_SIZE, TRIANGLE_HEIGHT);
+			// Dimensions match logic
+			const isSides = orientation === 'left' || orientation === 'right';
+			const dw = isSides ? TRIANGLE_HEIGHT : SAMPLE_SIZE;
+			const dh = isSides ? SAMPLE_SIZE : TRIANGLE_HEIGHT;
+
+			this.ctx.drawImage(srcCtx.canvas, minX, minY, w, h, -dw / 2, -dh / 2, dw, dh);
 		}
 
 		this.ctx.restore();
@@ -371,7 +506,20 @@ export class KumikoGenerator {
 	/**
 	 * Step 3: Solve. Find best candidate for each task.
 	 */
-	public solve(tasks: GenerateTask[], density = 0.8): GenerationResult[] {
+	public solve(
+		tasks: GenerateTask[],
+		density: number,
+		algorithm: 'rmse' | 'tone'
+	): GenerationResult[] {
+		if (algorithm === 'tone') {
+			return this.solveToneMapped(tasks, density);
+		} else {
+			return this.solveRMSE(tasks, density);
+		}
+	}
+
+	// Original Algorithm (Renamed)
+	private solveRMSE(tasks: GenerateTask[], density: number): GenerationResult[] {
 		const results: GenerationResult[] = [];
 
 		// Defines the "Empty" candidate error threshold
@@ -465,6 +613,133 @@ export class KumikoGenerator {
 				rotation: bestCandidate ? bestCandidate.rotation : 0,
 				color: bestCandidate ? bestCandidate.color : 'transparent',
 				error: bestCandidate ? bestError : emptyError
+			});
+		}
+		return results;
+	}
+
+	// NEW ALGORITHM: Tone Mapping
+	// 1. Find dominant color of target -> Pick Material
+	// 2. Find "darkness" of target -> Pick Pattern Density
+	private solveToneMapped(tasks: GenerateTask[], densityMultiplier: number): GenerationResult[] {
+		const results: GenerationResult[] = [];
+		const availablePatternIds = [...new Set(this.candidates.map((c) => c.patternId))];
+		const availableColors = [...new Set(this.candidates.map((c) => c.color))];
+
+		// Pre-calculate pattern visual weights for faster lookup
+		// We really only care about "Pattern ID + Weight". Rotation/Color doesn't change weight (much).
+		// Actually color changes weight if we used Grayscale. But we used Black mask for weight calc.
+		// So we can map PatternID -> Weight.
+		const patternWeights = new Map<string, number>();
+		availablePatternIds.forEach((pid) => {
+			const cand = this.candidates.find((c) => c.patternId === pid);
+			if (cand) patternWeights.set(pid, cand.weight);
+		});
+
+		// Helper: Convert Hex to RGB
+		const hexToRgb = (hex: string) => {
+			const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+			return result
+				? {
+						r: parseInt(result[1], 16),
+						g: parseInt(result[2], 16),
+						b: parseInt(result[3], 16)
+					}
+				: { r: 0, g: 0, b: 0 };
+		};
+
+		const palette = availableColors.map((c) => ({
+			hex: c,
+			rgb: hexToRgb(c)
+		}));
+
+		for (const task of tasks) {
+			// 1. Average Color of Target
+			let r = 0,
+				g = 0,
+				b = 0,
+				pixels = 0;
+			for (let i = 0; i < task.targetBuffer.length; i += 4) {
+				// Use the shared triangle mask to exclude background pixels
+				// pixel index = i / 4
+				if (this.mask[i / 4]) {
+					r += task.targetBuffer[i];
+					g += task.targetBuffer[i + 1];
+					b += task.targetBuffer[i + 2];
+					pixels++;
+				}
+			}
+			r = pixels > 0 ? r / pixels : 255;
+			g = pixels > 0 ? g / pixels : 255;
+			b = pixels > 0 ? b / pixels : 255;
+
+			// Target "Darkness" (0=White, 1=Black)
+			// If background is white, opacity ~ darkness
+			const targetBrightness = (r + g + b) / 3;
+			// Map 255 -> 0, 0 -> 1.
+			const targetDarkness = 1.0 - targetBrightness / 255.0;
+
+			// Apply Density Multiplier to Input
+			// If slider is low (0.5), we treat input as lighter -> lower density pattern
+			// If slider is high (1.5), we treat input as darker -> higher density pattern
+			const adjustedTargetWeight = targetDarkness * densityMultiplier;
+
+			// 2. Pick Best Material (Hue Close-ness)
+			// For gradient from Green to White, the "White" part effectively has no chroma.
+			// If lightness is high, picking color is unstable.
+			// But we should just pick the closest palette color in RGB space.
+			let bestColor = palette[0].hex;
+			let minColorDist = Infinity;
+
+			for (const color of palette) {
+				const dr = r - color.rgb.r;
+				const dg = g - color.rgb.g;
+				const db = b - color.rgb.b;
+				const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+				if (dist < minColorDist) {
+					minColorDist = dist;
+					bestColor = color.hex;
+				}
+			}
+
+			// 3. Pick Best Pattern (by Density)
+			// If adjustedTargetWeight is very low, pick Empty.
+			if (adjustedTargetWeight < 0.05) {
+				// 5% ink threshold for empty
+				results.push({
+					row: task.row,
+					col: task.col,
+					patternId: '',
+					rotation: 0,
+					color: 'transparent',
+					error: 0
+				});
+				continue;
+			}
+
+			// Find pattern with weight closest to adjustedTargetWeight
+			let bestPid = availablePatternIds[0];
+			let minWeightDist = Infinity;
+
+			patternWeights.forEach((w, pid) => {
+				const dist = Math.abs(w - adjustedTargetWeight);
+				if (dist < minWeightDist) {
+					minWeightDist = dist;
+					bestPid = pid;
+				}
+			});
+
+			// For Tone Mapping, rotation is arbitrary if pattern is symmetric.
+			// If not symmetric, we ideally want to align with gradients... too complex for now.
+			// Just pick 0.
+
+			results.push({
+				row: task.row,
+				col: task.col,
+				patternId: bestPid,
+				rotation: 0,
+				color: bestColor,
+				error: minWeightDist
 			});
 		}
 		return results;
