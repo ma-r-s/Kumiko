@@ -124,12 +124,12 @@
 								<clipPath id="frame-clip-{pattern.id}">
 									<!-- 
                                         Triangle Vertices: 144,0 | 288,250 | 0,250 
-                                        Calculated Geometric Inset:
-                                        Top Y: 11 (Just past the 8px stroke miter limit)
-                                        Bottom Y: 245 (Kept minimal as requested)
-                                        Side X: 8/280
+                                        Calculated Geometric Inset for 2mm thickness (stroke-width=13):
+                                        Top Y: 14 (Exact intersection for 60deg inset)
+                                        Bottom Y: 242.5 (High precision clip)
+                                        Side X: 12 (Symmetrical slope)
                                      -->
-									<path d="M144.037 11 L280 245 L8 245 Z" />
+									<path d="M144.037 14 L276 242.5 L12 242.5 Z" />
 									<!-- Note: Using manual coordinates for safety instead of transform which can be flaky in some browsers inside clipPath -->
 								</clipPath>
 							</defs>

@@ -16,8 +16,14 @@ TARGET_SIDE = 44.0  # mm (Triangle side length)
 # Kumiko Standard Dimensions (from SVG viewbox)
 # The base equilateral triangle in the SVG logic
 # Vertices approx: (144, 0), (288, 250), (0, 250)
-# Side length ≈ sqrt(144^2 + 250^2) ≈ 288.44 units
-SVG_SIDE_UNITS = 288.44
+# Original Frame Side length ≈ 288 units.
+#
+# SCALE CORRECTION:
+# We are clipping the outer frame (approx 12 units on each side).
+# The internal mask width is roughly 276 - 12 = 264 units.
+# The user wants the *final insert* to be 44mm side.
+# So we map the MASK dimension (264) to the TARGET (44), not the FRAME dimension (288).
+SVG_SIDE_UNITS = 264.0
 SCALE_FACTOR = TARGET_SIDE / SVG_SIDE_UNITS
 
 # SVG Stroke Width was 8 units.
@@ -91,8 +97,8 @@ def generate_mesh(pattern_id, svg_content):
         return
 
     # Thicken lines to create walls logic FIRST
-    # Calculated stroke width (approx 1.22mm)
-    wall_thickness = 8.0 * SCALE_FACTOR
+    # User requested 2mm thickness
+    wall_thickness = 2.0
 
     polygons = []
     for line in all_lines:
@@ -110,10 +116,15 @@ def generate_mesh(pattern_id, svg_content):
     # This ensures that no part of the wall protrudes beyond the mask,
     # creating clean flat cuts exactly at the boundary.
 
+    # Optimized for 2mm thickness (stroke-width ~13)
+    # Using geometrically accurate equilateral inset of ~7 units (Half-stroke + tolerance)
+    # Top Y shift = 14
+    # Bottom Y shift = 242.5
+    # Side X shift = 12
     mask_points = [
-        (144.037 * SCALE_FACTOR, 11 * SCALE_FACTOR),
-        (280 * SCALE_FACTOR, 245 * SCALE_FACTOR),
-        (8 * SCALE_FACTOR, 245 * SCALE_FACTOR),
+        (144.0 * SCALE_FACTOR, 14.0 * SCALE_FACTOR),
+        (276.0 * SCALE_FACTOR, 242.5 * SCALE_FACTOR),
+        (12.0 * SCALE_FACTOR, 242.5 * SCALE_FACTOR),
     ]
     clipping_mask = Polygon(mask_points)
 

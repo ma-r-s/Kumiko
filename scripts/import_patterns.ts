@@ -53,7 +53,8 @@ async function main() {
 
 				// Wrap in a group with our standard attributes
 				// This fixes issues where styles were defined on the root <svg> element
-				content = `<g fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${content}</g>`;
+				// Updated to stroke-width="13" (approx 2mm) per user request
+				content = `<g fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">${content}</g>`;
 
 				const id = file.name.replace('.svg', '');
 				let name = id;
