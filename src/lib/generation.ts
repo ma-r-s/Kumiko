@@ -183,7 +183,7 @@ export class KumikoGenerator {
 					// 5. Save Buffer
 					const imageData = this.ctx.getImageData(0, 0, SAMPLE_SIZE, TRIANGLE_HEIGHT);
 
-					// Previously used RMSE check here. 
+					// Previously used RMSE check here.
 					// Now trusting the metadata to be correct.
 					this.candidates.push({
 						patternId: pattern.id,

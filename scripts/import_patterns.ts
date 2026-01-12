@@ -138,7 +138,7 @@ async function main() {
 	}
 
 	// Assign numbers 1..N
-	// NEW IDs were adjusted after removing 7. 
+	// NEW IDs were adjusted after removing 7.
 	// Previous: 15, 19, 32, 41, 43, 44
 	// New: 14, 18, 31, 40, 42, 43
 	const GLUE_PATTERNS = ['14', '18', '31', '40', '42', '43'];
