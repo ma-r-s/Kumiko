@@ -17,63 +17,62 @@
 	import { KumikoGenerator } from '$lib/generation';
 	import { KUMIKO_PATTERNS } from '$lib/patterns';
 
-    let debugAtlasInfo = $state<string | null>(null);
-    let debugSampleInfo = $state<string | null>(null);
+	let debugAtlasInfo = $state<string | null>(null);
+	let debugSampleInfo = $state<string | null>(null);
 
 	// Real generation function
 	async function generatePattern() {
 		wizardState.config.isGenerating = true;
-        debugAtlasInfo = null;
-        debugSampleInfo = null;
+		debugAtlasInfo = null;
+		debugSampleInfo = null;
 
 		try {
 			const generator = new KumikoGenerator();
-			
+
 			// 1. Precompute Atlas
 			await generator.precomputeAtlas(
 				wizardState.config.availablePatterns,
 				wizardState.config.colors
 			);
-            debugAtlasInfo = generator.getAtlasDebugURL();
+			debugAtlasInfo = generator.getAtlasDebugURL();
 
 			// 2. Extract Data (if image exists)
 			let tasks = [];
 			if (wizardState.config.image) {
-                // Determine image dimensions.
-                // Since `image` is a Base64 string or URL, we need to load it to get dims
-                // The extractTargets function handles loading.
-                // We mock width/height for the call? No, it loads the image.
+				// Determine image dimensions.
+				// Since `image` is a Base64 string or URL, we need to load it to get dims
+				// The extractTargets function handles loading.
+				// We mock width/height for the call? No, it loads the image.
 				tasks = await generator.extractTargets(
-                    { src: wizardState.config.image, width: 0, height: 0 }, 
-                    wizardState.config
-                );
-                debugSampleInfo = generator.getSamplesDebugURL();
+					{ src: wizardState.config.image, width: 0, height: 0 },
+					wizardState.config
+				);
+				debugSampleInfo = generator.getSamplesDebugURL();
 			} else {
-                console.warn("No image provided. Skipping generation logic.");
-                // Fallback: Random assignment or empty?
-                wizardState.config.hasGenerated = true;
-			    wizardState.config.isGenerating = false;
-                return;
-            }
+				console.warn('No image provided. Skipping generation logic.');
+				// Fallback: Random assignment or empty?
+				wizardState.config.hasGenerated = true;
+				wizardState.config.isGenerating = false;
+				return;
+			}
 
 			// 3. Solve
 			const results = generator.solve(tasks);
-            wizardState.config.layout = results;
+			wizardState.config.layout = results;
 
 			// 4. Summarize BOM
-            const pieces: Record<string, number> = {};
-            results.forEach(r => {
-                const patName = KUMIKO_PATTERNS.find(p => p.id === r.patternId)?.name || r.patternId;
-                const key = `${patName}`; // Group by Pattern Name
-                // Group by Color too? Maybe later.
-                pieces[key] = (pieces[key] || 0) + 1;
-            });
-			
-            wizardState.config.generatedPieces = pieces;
-			wizardState.config.hasGenerated = true;
+			const pieces: Record<string, number> = {};
+			results.forEach((r) => {
+				const patName = KUMIKO_PATTERNS.find((p) => p.id === r.patternId)?.name || r.patternId;
+				const key = `${patName}`; // Group by Pattern Name
+				// Group by Color too? Maybe later.
+				pieces[key] = (pieces[key] || 0) + 1;
+			});
 
+			wizardState.config.generatedPieces = pieces;
+			wizardState.config.hasGenerated = true;
 		} catch (e) {
-			console.error("Generation failed", e);
+			console.error('Generation failed', e);
 		} finally {
 			wizardState.config.isGenerating = false;
 		}
@@ -97,30 +96,30 @@
 					const isDown = (r + c) % 2 === 0;
 
 					let points = '';
-                    let centroid = { x: 0, y: 0 };
-                    
+					let centroid = { x: 0, y: 0 };
+
 					if (isDown) {
-                        // Down (V)
+						// Down (V)
 						points = `${xBase},${yMin} ${xBase + s},${yMin} ${xBase + s / 2},${yMax}`;
-                        centroid = { x: xBase + s/2, y: yMin + h/3 }; // Wait, centroid of equilateral is 1/3 from base (top)
+						centroid = { x: xBase + s / 2, y: yMin + h / 3 }; // Wait, centroid of equilateral is 1/3 from base (top)
 					} else {
-                        // Up (A)
+						// Up (A)
 						points = `${xBase},${yMax} ${xBase + s},${yMax} ${xBase + s / 2},${yMin}`;
-                        centroid = { x: xBase + s/2, y: yMax - h/3 };
+						centroid = { x: xBase + s / 2, y: yMax - h / 3 };
 					}
 
-                    // Look up generated result
-                    // Note: Solver uses simplified (0..rows, 0..cols*2) loop.
-                    // We need to map our 'c' here to the solver's coordinate space if possible.
-                    // Solver index: r=r. c=c? 
-                    // Solver Loop: c from 0 to cols*2.
-                    // Here c starts -1.
-                    // Let's just try direct lookup by r,c.
-                    const match = layout.find(l => l.row === r && l.col === c);
-                    
-                    const fill = match ? match.color : 'transparent';
-                    const patternId = match ? match.patternId : null;
-                    const rotation = match ? match.rotation : 0;
+					// Look up generated result
+					// Note: Solver uses simplified (0..rows, 0..cols*2) loop.
+					// We need to map our 'c' here to the solver's coordinate space if possible.
+					// Solver index: r=r. c=c?
+					// Solver Loop: c from 0 to cols*2.
+					// Here c starts -1.
+					// Let's just try direct lookup by r,c.
+					const match = layout.find((l) => l.row === r && l.col === c);
+
+					const fill = match ? match.color : 'transparent';
+					const patternId = match ? match.patternId : null;
+					const rotation = match ? match.rotation : 0;
 
 					if (xBase + s > 0 && xBase < cols * s) {
 						res.push({ points, fill, centroid, patternId, rotation, isDown });
@@ -128,7 +127,7 @@
 				}
 			}
 		}
-        // ... (Vertical mode omitted for brevity in this step, focused on horizontal default)
+		// ... (Vertical mode omitted for brevity in this step, focused on horizontal default)
 		return res;
 	});
 
@@ -190,21 +189,35 @@
 					<h2 class="text-2xl font-semibold tracking-tight">Generation Complete</h2>
 					<p class="text-muted-foreground">Here is your Kumiko design and piece list.</p>
 				</div>
-                <div class="flex items-center gap-2">
-                     <div class="flex items-center gap-2 border rounded p-2 text-sm">
-                        <label for="gridC" class="font-medium px-1">Grid:</label>
-                        <input id="gridC" type="color" bind:value={wizardState.config.gridColor} class="h-6 w-6 border-none p-0 cursor-pointer" />
-                        
-                        {#if wizardState.config.image}
-                            <label for="bgOp" class="font-medium pl-2 border-l">Image:</label>
-                            <input id="bgOp" type="range" min="0" max="1" step="0.1" title="Background opacity" class="w-20" bind:value={wizardState.config.backImageOpacity} />
-                        {/if}
-                    </div>
+				<div class="flex items-center gap-2">
+					<div class="flex items-center gap-2 rounded border p-2 text-sm">
+						<label for="gridC" class="px-1 font-medium">Grid:</label>
+						<input
+							id="gridC"
+							type="color"
+							bind:value={wizardState.config.gridColor}
+							class="h-6 w-6 cursor-pointer border-none p-0"
+						/>
 
-                    <Button variant="outline" onclick={() => (wizardState.config.hasGenerated = false)}>
-                        Regenerate
-                    </Button>
-                </div>
+						{#if wizardState.config.image}
+							<label for="bgOp" class="border-l pl-2 font-medium">Image:</label>
+							<input
+								id="bgOp"
+								type="range"
+								min="0"
+								max="1"
+								step="0.1"
+								title="Background opacity"
+								class="w-20"
+								bind:value={wizardState.config.backImageOpacity}
+							/>
+						{/if}
+					</div>
+
+					<Button variant="outline" onclick={() => (wizardState.config.hasGenerated = false)}>
+						Regenerate
+					</Button>
+				</div>
 			</div>
 		</div>
 
@@ -223,18 +236,18 @@
 									' / ' +
 									wizardState.config.rows * 10}; position: relative; z-index: 10;"
 						>
-                            <!-- Image aligned to the grid container -->
-                            {#if wizardState.config.image}
-                                <div
-                                    class="pointer-events-none absolute inset-0 transition-opacity duration-300"
-                                    style="
+							<!-- Image aligned to the grid container -->
+							{#if wizardState.config.image}
+								<div
+									class="pointer-events-none absolute inset-0 transition-opacity duration-300"
+									style="
                                         background-image: url({wizardState.config.image}); 
                                         background-size: 100% 100%; 
                                         background-position: center;
                                         opacity: {wizardState.config.backImageOpacity};
                                     "
-                                ></div>
-                            {/if}
+								></div>
+							{/if}
 
 							<svg
 								viewBox={viewboxParams}
@@ -242,33 +255,40 @@
 								preserveAspectRatio="none"
 							>
 								{#each triangles as tri (tri)}
-                                    <!-- Background grid structure -->
-                                    {#if tri.patternId}
-                                        {@const pat = KUMIKO_PATTERNS.find(p => p.id === tri.patternId)}
-                                        {#if pat}
-                                            <g transform="
+									<!-- Background grid structure -->
+									{#if tri.patternId}
+										{@const pat = KUMIKO_PATTERNS.find((p) => p.id === tri.patternId)}
+										{#if pat}
+											<g
+												transform="
                                                 translate({tri.centroid.x}, {tri.centroid.y}) 
                                                 rotate({tri.isDown ? 180 : 0}) 
                                                 rotate({tri.rotation})
-                                                scale({10/288}) 
+                                                scale({10 / 288}) 
                                                 translate(-144, -166)
                                             "
-                                            style="color: {tri.fill}"
-                                            >
-                                                <g stroke="currentColor" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                                                    {@html pat.path}
-                                                </g>
-                                            </g>
-                                        {/if}
-                                    {/if}
+												style="color: {tri.fill}"
+											>
+												<g
+													stroke="currentColor"
+													stroke-width="15"
+													fill="none"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												>
+													{@html pat.path}
+												</g>
+											</g>
+										{/if}
+									{/if}
 
-                                    <!-- Grid Frame (Drawn on top) -->
+									<!-- Grid Frame (Drawn on top) -->
 									<polygon
 										points={tri.points}
 										fill="transparent"
 										stroke={wizardState.config.gridColor}
-										stroke-width="0.8" 
-                                        stroke-linejoin="round"
+										stroke-width="0.8"
+										stroke-linejoin="round"
 									/>
 								{/each}
 							</svg>
@@ -307,18 +327,18 @@
 					<Download class="mr-2 h-4 w-4" /> Export Plans
 				</Button>
 
-                {#if debugAtlasInfo}
-                    <div class="mt-4 border p-2">
-                        <p class="text-xs font-bold mb-1">Debug: Atlas (What Solver Knows)</p>
-                        <img src={debugAtlasInfo} class="w-full border bg-gray-100" alt="debug atlas"/>
-                    </div>
-                {/if}
-                {#if debugSampleInfo}
-                    <div class="mt-4 border p-2">
-                        <p class="text-xs font-bold mb-1">Debug: Samples (What Solver Sees)</p>
-                        <img src={debugSampleInfo} class="w-full border bg-gray-100" alt="debug samples"/>
-                    </div>
-                {/if}
+				{#if debugAtlasInfo}
+					<div class="mt-4 border p-2">
+						<p class="mb-1 text-xs font-bold">Debug: Atlas (What Solver Knows)</p>
+						<img src={debugAtlasInfo} class="w-full border bg-gray-100" alt="debug atlas" />
+					</div>
+				{/if}
+				{#if debugSampleInfo}
+					<div class="mt-4 border p-2">
+						<p class="mb-1 text-xs font-bold">Debug: Samples (What Solver Sees)</p>
+						<img src={debugSampleInfo} class="w-full border bg-gray-100" alt="debug samples" />
+					</div>
+				{/if}
 			</div>
 		</div>
 	{/if}
