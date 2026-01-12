@@ -11,7 +11,9 @@ export interface KumikoState {
 	availablePatterns: KumikoPattern[];
 	colors: string[];
 	gridColor: string; // New: Color of the main framework
-	backImageOpacity: number; // New: Visibility of background    density: number; // 0 to 1, threshold for adding inserts	image: string | null;
+	backImageOpacity: number;
+	density: number;
+	image: string | null;
 	isGenerating: boolean;
 	hasGenerated: boolean;
 	generatedPieces: Record<string, number>;

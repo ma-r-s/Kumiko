@@ -10,23 +10,20 @@
 		TableHeader,
 		TableRow
 	} from '$lib/components/ui/table';
-	import { Separator } from '$lib/components/ui/separator';
 	import { Slider } from '$lib/components/ui/slider';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import Download from '@lucide/svelte/icons/download';
 	import Upload from '@lucide/svelte/icons/upload';
-	import X from '@lucide/svelte/icons/x';
 	import Image from '@lucide/svelte/icons/image';
 
+	import type { GenerateTask } from '$lib/generation';
 	import { KumikoGenerator } from '$lib/generation';
 	import { KUMIKO_PATTERNS } from '$lib/patterns';
 
-	let debugAtlasInfo = $state<string | null>(null);
-	let debugSampleInfo = $state<string | null>(null);
 	let isDragging = $state(false);
 
 	let generator: KumikoGenerator | null = null;
-	let extractedTasks: any[] = []; // Store tasks for live re-generation
+	let extractedTasks: GenerateTask[] = []; // Store tasks for live re-generation
 
 	// --- Image Upload Handlers ---
 	function handleDrop(e: DragEvent) {
@@ -69,8 +66,6 @@
 		if (!wizardState.config.image) return;
 
 		wizardState.config.isGenerating = true;
-		debugAtlasInfo = null;
-		debugSampleInfo = null;
 		extractedTasks = [];
 
 		try {
@@ -81,14 +76,12 @@
 				wizardState.config.availablePatterns,
 				wizardState.config.colors
 			);
-			debugAtlasInfo = generator.getAtlasDebugURL();
 
 			// 2. Extract Data (image is now required)
 			extractedTasks = await generator.extractTargets(
 				{ src: wizardState.config.image, width: 0, height: 0 },
 				wizardState.config
 			);
-			debugSampleInfo = generator.getSamplesDebugURL();
 
 			// 3. Solve (Initial)
 			reSolve();
@@ -122,7 +115,7 @@
 	}
 
 	let triangles = $derived.by(() => {
-		const { cols, rows, colors, startOrientation, layout } = wizardState.config;
+		const { cols, rows, startOrientation, layout } = wizardState.config;
 		const s = 10;
 		const h = (s * Math.sqrt(3)) / 2; // ~8.66
 		const res = [];
@@ -199,19 +192,19 @@
 	// Transform BOM data for Matrix View
 	let bomData = $derived.by(() => {
 		const pieces = wizardState.config.generatedPieces;
-		const patternSet = new Set<string>();
-		const colorSet = new Set<string>();
+		const rawPatterns: string[] = [];
+		const rawColors: string[] = [];
 
 		Object.keys(pieces).forEach((key) => {
 			const parts = key.split('|');
 			if (parts.length < 2) return;
 			const [patName, color] = parts;
-			patternSet.add(patName);
-			colorSet.add(color);
+			rawPatterns.push(patName);
+			rawColors.push(color);
 		});
 
-		const patterns = Array.from(patternSet).sort();
-		const colors = Array.from(colorSet).sort();
+		const patterns = rawPatterns.filter((v, i, a) => a.indexOf(v) === i).sort();
+		const colors = rawColors.filter((v, i, a) => a.indexOf(v) === i).sort();
 
 		return { patterns, colors };
 	});
@@ -286,13 +279,14 @@
 				<div class="flex items-center gap-2">
 					<label for="tb-opacity" class="text-sm font-medium">Image Opacity:</label>
 					<Slider
+						type="single"
 						class="w-24"
 						min={0}
 						max={1}
 						step={0.1}
-						value={[wizardState.config.backImageOpacity]}
+						value={wizardState.config.backImageOpacity}
 						onValueChange={(v) => {
-							wizardState.config.backImageOpacity = v[0];
+							wizardState.config.backImageOpacity = v;
 						}}
 					/>
 				</div>
@@ -300,13 +294,14 @@
 				<div class="flex items-center gap-2">
 					<label for="tb-density" class="text-sm font-medium">Pattern Density:</label>
 					<Slider
+						type="single"
 						class="w-32"
 						min={0}
 						max={2}
 						step={0.1}
-						value={[wizardState.config.density]}
+						value={wizardState.config.density}
 						onValueChange={(v) => {
-							wizardState.config.density = v[0];
+							wizardState.config.density = v;
 						}}
 					/>
 					<span class="w-8 text-right font-mono text-sm">{wizardState.config.density}</span>
@@ -382,6 +377,7 @@
 											stroke-linecap="round"
 											stroke-linejoin="round"
 										>
+											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 											{@html pat.path}
 										</g>
 									</g>
@@ -426,8 +422,8 @@
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead class="w-[150px]">Color</TableHead>
-								{#each bomData.patterns as patName}
+								<TableHead class="w-37.5">Color</TableHead>
+								{#each bomData.patterns as patName (patName)}
 									{@const patObj = KUMIKO_PATTERNS.find((p) => p.name === patName)}
 									<TableHead class="text-center align-bottom">
 										<div class="flex flex-col items-center gap-4 pb-2">
@@ -441,6 +437,7 @@
 															fill="none"
 															transform="translate(144,166)"
 														>
+															<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 															{@html patObj.path}
 														</g>
 													</svg>
@@ -464,7 +461,7 @@
 									</TableCell>
 								</TableRow>
 							{:else}
-								{#each bomData.colors as color}
+								{#each bomData.colors as color (color)}
 									<TableRow>
 										<TableCell class="font-medium">
 											<div class="flex items-center gap-2">
@@ -480,7 +477,7 @@
 											</div>
 										</TableCell>
 
-										{#each bomData.patterns as patName}
+										{#each bomData.patterns as patName (patName)}
 											{@const key = `${patName}|${color}`}
 											{@const count = wizardState.config.generatedPieces[key] || 0}
 											<TableCell class="text-center">

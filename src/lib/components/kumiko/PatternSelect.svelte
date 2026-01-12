@@ -135,6 +135,7 @@
 							</defs>
 
 							<g clip-path={!showBorders ? `url(#frame-clip-${pattern.id})` : undefined}>
+								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 								{@html pattern.path}
 							</g>
 						</svg>

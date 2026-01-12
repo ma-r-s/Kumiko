@@ -2,13 +2,27 @@ import { writeFileSync } from 'fs';
 
 const OUT_FILE = 'src/lib/patterns.ts';
 
+interface Pattern {
+	id: string;
+	name: string;
+	description: string;
+	viewBox: string;
+	path: string;
+	needsGlue?: boolean;
+}
+
+interface GitHubFile {
+	name: string;
+	download_url: string;
+}
+
 async function main() {
 	console.log('Fetching pattern list...');
 
 	// Using a Map to ensure unique IDs if names overlap
-	const patterns = [];
+	const patterns: Pattern[] = [];
 
-	const processDir = async (dirPath, type) => {
+	const processDir = async (dirPath: string, type: string) => {
 		const url = `https://api.github.com/repos/Wattenberger/kumiko/contents/${dirPath}`;
 		console.log(`Querying ${url}...`);
 		const res = await fetch(url, { headers: { 'User-Agent': 'Bun-Script' } });
@@ -18,7 +32,7 @@ async function main() {
 			return;
 		}
 
-		const files = await res.json();
+		const files: GitHubFile[] = await res.json();
 
 		// Sort files to keep order (a, b, c or asa-no-ha1, 2...)
 		files.sort((a, b) =>

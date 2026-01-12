@@ -74,11 +74,7 @@ export class KumikoGenerator {
 			const x = col * SAMPLE_SIZE;
 			const y = row * TRIANGLE_HEIGHT;
 
-			const idata = new ImageData(
-				c.buffer as unknown as Uint8ClampedArray,
-				SAMPLE_SIZE,
-				TRIANGLE_HEIGHT
-			);
+			const idata = new ImageData(c.buffer as any, SAMPLE_SIZE, TRIANGLE_HEIGHT);
 			// Put image data direct
 			createImageBitmap(idata).then((bmp) => {
 				ctx.drawImage(bmp, x, y);
@@ -108,11 +104,7 @@ export class KumikoGenerator {
 			const c = i % cols;
 			const x = c * SAMPLE_SIZE;
 			const y = r * TRIANGLE_HEIGHT;
-			const idata = new ImageData(
-				t.targetBuffer as unknown as Uint8ClampedArray,
-				SAMPLE_SIZE,
-				TRIANGLE_HEIGHT
-			);
+			const idata = new ImageData(t.targetBuffer as any, SAMPLE_SIZE, TRIANGLE_HEIGHT);
 			ctx.putImageData(idata, x, y);
 		});
 		return cvs.toDataURL();
