@@ -1,3 +1,5 @@
+import type { GenerationResult } from './generation';
+
 export type KumikoPattern = string;
 
 export type Orientation = 'up' | 'down' | 'left' | 'right';
@@ -12,6 +14,7 @@ export interface KumikoState {
 	isGenerating: boolean;
 	hasGenerated: boolean;
 	generatedPieces: Record<string, number>;
+	layout: GenerationResult[];
 }
 
 const STORAGE_KEY = 'kumiko-generator-state';
@@ -24,12 +27,13 @@ function createWizardState() {
 		rows: 10,
 		cols: 10,
 		startOrientation: 'down',
-		availablePatterns: ['asanoha', 'goma'],
+		availablePatterns: ['1', '5'],
 		colors: ['#FFFFFF', '#000000', '#D2B48C'], // Default wood color
 		image: null,
 		isGenerating: false,
 		hasGenerated: false,
-		generatedPieces: {}
+		generatedPieces: {},
+		layout: []
 	});
 
 	// Load from localStorage on client side
