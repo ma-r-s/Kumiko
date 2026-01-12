@@ -47,6 +47,10 @@
 			<p class="text-muted-foreground">
 				Click directly on the inserts you want to include in your panel generation.
 			</p>
+			<p class="mt-2 flex items-center gap-1.5 text-xs text-amber-600">
+				<TriangleAlert class="h-3.5 w-3.5" />
+				Might require glue to stay in place.
+			</p>
 		</div>
 		<div class="flex items-center space-x-6">
 			<!-- Bulk Actions -->

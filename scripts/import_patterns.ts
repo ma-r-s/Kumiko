@@ -119,13 +119,22 @@ async function main() {
 	});
 
 	// Remove 'k' (user request)
-	// Remove 'e' (empty pattern) - or keep it as non-selectable?
-	// User said "e is supposed to be empty... we'll see if that affects anything".
-	// I'll filter out 'k' explicitly.
 	const validPatterns = patterns.filter((p) => p.id !== 'k');
 
+	// Remove pattern index 5 (Pattern 6) as it is a duplicate of Pattern 1
+	if (validPatterns.length > 5) {
+		validPatterns.splice(5, 1);
+	}
+
+	// Remove pattern index 8 (Pattern 9) as it is redundant
+	if (validPatterns.length > 8) {
+		validPatterns.splice(8, 1);
+	}
+
 	// Assign numbers 1..N
-	const GLUE_PATTERNS = ['17', '21', '34', '43', '45', '46'];
+	// NEW IDs: 15, 19, 32, 41, 43, 44
+	// This ensures the visual patterns that needed glue still get marked.
+	const GLUE_PATTERNS = ['15', '19', '32', '41', '43', '44'];
 
 	validPatterns.forEach((p, index) => {
 		const newId = `${index + 1}`;
