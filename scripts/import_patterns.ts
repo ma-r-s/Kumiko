@@ -9,6 +9,7 @@ interface Pattern {
 	viewBox: string;
 	path: string;
 	needsGlue?: boolean;
+	isSymmetric?: boolean;
 }
 
 interface GitHubFile {
@@ -131,16 +132,24 @@ async function main() {
 		validPatterns.splice(8, 1);
 	}
 
+	// Remove pattern index 6 (Pattern 7) as it is a duplicate of Pattern 5
+	if (validPatterns.length > 6) {
+		validPatterns.splice(6, 1);
+	}
+
 	// Assign numbers 1..N
-	// NEW IDs: 15, 19, 32, 41, 43, 44
-	// This ensures the visual patterns that needed glue still get marked.
-	const GLUE_PATTERNS = ['15', '19', '32', '41', '43', '44'];
+	// NEW IDs were adjusted after removing 7. 
+	// Previous: 15, 19, 32, 41, 43, 44
+	// New: 14, 18, 31, 40, 42, 43
+	const GLUE_PATTERNS = ['14', '18', '31', '40', '42', '43'];
+	const NON_SYMMETRIC_PATTERNS = ['23', '28', '29', '30', '31', '32', '39', '44'];
 
 	validPatterns.forEach((p, index) => {
 		const newId = `${index + 1}`;
 		p.id = newId;
 		p.name = newId;
 		p.needsGlue = GLUE_PATTERNS.includes(newId);
+		p.isSymmetric = !NON_SYMMETRIC_PATTERNS.includes(newId);
 	});
 
 	console.log(`Found ${validPatterns.length} patterns.`);
@@ -153,6 +162,7 @@ async function main() {
     path: string; // Full SVG content including border
     viewBox: string;
     needsGlue: boolean;
+    isSymmetric: boolean;
 }
 
 export const KUMIKO_PATTERNS: KumikoPatternDef[] = ${JSON.stringify(validPatterns, null, 4)};

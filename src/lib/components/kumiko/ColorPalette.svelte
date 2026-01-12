@@ -49,7 +49,7 @@
 				<div class="size-8 rounded-full border shadow-sm" style="background-color: {color}"></div>
 				<div class="font-mono text-xs">{color}</div>
 				<button
-					class="text-destructive-foreground absolute -top-2 -right-2 rounded-full bg-destructive p-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
+					class="text-destructive-foreground absolute -top-2 -right-2 rounded-full bg-destructive p-0.5 text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
 					onclick={() => removeColor(color)}
 				>
 					<X class="size-3" />

@@ -24,7 +24,7 @@ TARGET_SIDE = 44.0  # mm (Triangle side length)
 # The user wants the *final insert* to be 44mm side.
 # So we map the MASK dimension (264) to the TARGET (44), not the FRAME dimension (288).
 # CORRECTED: 264 units was producing ~43mm. Adjusted denominator to 258 to target 44mm.
-SVG_SIDE_UNITS = 258.0
+SVG_SIDE_UNITS = 261.0
 SCALE_FACTOR = TARGET_SIDE / SVG_SIDE_UNITS
 
 # SVG Stroke Width was 8 units.

@@ -148,9 +148,11 @@ export class KumikoGenerator {
 				const svgString = `${svgHeader}<g stroke="${color}" stroke-width="20">${coloredPath}</g></svg>`;
 				const img = await this.loadSVGImage(svgString);
 
-				const distinctBuffers: Uint8ClampedArray[] = [];
+				// Use the explicit symmetry flag provided by user configuration
+				// consistently faster and more reliable than image analysis.
+				const rotations = pattern.isSymmetric ? [0] : [0, 120, 240];
 
-				for (const rotation of [0, 120, 240] as const) {
+				for (const rotation of rotations) {
 					this.ctx.save();
 					// 1. Clear & Background
 					this.ctx.globalCompositeOperation = 'source-over';
@@ -175,38 +177,20 @@ export class KumikoGenerator {
 					this.ctx.translate(-144, -166.5);
 
 					// 4. Draw Image
-					// The image is 288x250 (defined in SVG header)
-					// We draw it at 0,0 relative to the untranslated origin?
-					// No, we are in transformed space.
-					// The generic "DrawImage" draws at x,y.
-					// If our pattern coordinates are based on 0,0 being top-left of the 288x250 box.
 					this.ctx.drawImage(img, 0, 0, 288, 250);
-
 					this.ctx.restore();
 
 					// 5. Save Buffer
 					const imageData = this.ctx.getImageData(0, 0, SAMPLE_SIZE, TRIANGLE_HEIGHT);
 
-					// Deduplicate symmetric rotations
-					let isVariation = true;
-					for (const existing of distinctBuffers) {
-						// If RMSE is tiny, it's a visual duplicate (symmetry)
-						// This filters out 120/240 rotations for symmetric patterns like Asanoha
-						if (this.calculateRMSE(imageData.data, existing) < 2.0) {
-							isVariation = false;
-							break;
-						}
-					}
-
-					if (isVariation) {
-						distinctBuffers.push(imageData.data);
-						this.candidates.push({
-							patternId: pattern.id,
-							rotation,
-							color,
-							buffer: imageData.data
-						});
-					}
+					// Previously used RMSE check here. 
+					// Now trusting the metadata to be correct.
+					this.candidates.push({
+						patternId: pattern.id,
+						rotation: rotation as 0 | 120 | 240,
+						color,
+						buffer: imageData.data
+					});
 				}
 			}
 		}

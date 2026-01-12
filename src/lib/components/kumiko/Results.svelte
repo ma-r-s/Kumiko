@@ -546,6 +546,14 @@
 											{/if}
 											<span class="text-xs leading-none font-semibold">{patName}</span>
 										</div>
+										<a
+											href="/stls/{patObj?.id}.stl"
+											download="Pattern_{patName}.stl"
+											class="mx-auto block w-fit rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+											title="Download STL"
+										>
+											<Download class="h-3 w-3" />
+										</a>
 									</TableHead>
 								{/each}
 								<TableHead class="text-right font-bold">Total</TableHead>
