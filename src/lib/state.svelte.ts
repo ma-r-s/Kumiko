@@ -13,7 +13,6 @@ export interface KumikoState {
 	gridColor: string; // New: Color of the main framework
 	backImageOpacity: number;
 	density: number;
-	algorithm: 'rmse' | 'tone'; // New: Algorithm selection
 	image: string | null;
 	isGenerating: boolean;
 	hasGenerated: boolean;
@@ -36,7 +35,6 @@ function createWizardState() {
 		gridColor: '#E6D7C3', // Light wood
 		backImageOpacity: 0.3,
 		density: 1.0, // Default to neutral density (1.0 = no bias)
-		algorithm: 'tone', // Default to new algorithm as it handles gradients better
 		image: null,
 		isGenerating: false,
 		hasGenerated: false,

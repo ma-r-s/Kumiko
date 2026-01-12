@@ -91,11 +91,7 @@
 	function reSolve() {
 		if (!generator) return;
 
-		const results = generator.solve(
-			extractedTasks,
-			wizardState.config.density,
-			wizardState.config.algorithm || 'rmse'
-		);
+		const results = generator.solve(extractedTasks, wizardState.config.density);
 
 		// 4. Summarize BOM
 		const pieces: Record<string, number> = {};

@@ -18,17 +18,6 @@
 			/>
 		</div>
 
-		<div class="flex items-center gap-2 border-r pr-4">
-			<select
-				class="h-8 rounded-md border bg-transparent px-2 text-sm"
-				value={wizardState.config.algorithm}
-				onchange={(e) => (wizardState.config.algorithm = e.currentTarget.value as any)}
-			>
-				<option value="rmse">Photographic Match (RMSE)</option>
-				<option value="tone">Tone/Gradient Mapper</option>
-			</select>
-		</div>
-
 		<div class="flex items-center gap-2">
 			<Label class="text-xs font-medium">BG Opacity</Label>
 			<Slider

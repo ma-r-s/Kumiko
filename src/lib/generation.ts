@@ -516,121 +516,13 @@ export class KumikoGenerator {
 	}
 
 	/**
-	 * Step 3: Solve. Find best candidate for each task.
+	 * Step 3: Solve. Find best candidate for each task using tone mapping algorithm.
 	 */
-	public solve(
-		tasks: GenerateTask[],
-		density: number,
-		algorithm: 'rmse' | 'tone'
-	): GenerationResult[] {
-		if (algorithm === 'tone') {
-			return this.solveToneMapped(tasks, density);
-		} else {
-			return this.solveRMSE(tasks, density);
-		}
+	public solve(tasks: GenerateTask[], density: number): GenerationResult[] {
+		return this.solveToneMapped(tasks, density);
 	}
 
-	// Original Algorithm (Renamed)
-	private solveRMSE(tasks: GenerateTask[], density: number): GenerationResult[] {
-		const results: GenerationResult[] = [];
-
-		// Defines the "Empty" candidate error threshold
-		// If density is 1.0 (max), penalty is 0, normal RMSE applies.
-		// If density is 0.0 (min), penalty is huge, Empty (white) wins unless pattern is PERFECT match.
-
-		// Typical RMSE for a pattern vs white:
-		// A black pattern on white vs white background = RMSE ~ 20-50?
-		// We want to give "Empty" a bonus.
-		// Or penalize "Pattern".
-
-		// Let's use a "Bonus to Empty" approach.
-		// AdjustedEmptyError = EmptyError * density
-		// If density is 0.1, EmptyError is 10% of reality -> Very easy to pick empty.
-		// If density is 1.0, EmptyError is 100% of reality -> Pure comparison.
-
-		// We need an "Empty" candidate buffer (White).
-		// Since all our candidates are rendered on white, "Empty" is just a white buffer.
-		const emptyBuffer = new Uint8ClampedArray(SAMPLE_SIZE * TRIANGLE_HEIGHT * 4).fill(255);
-		// Alpha of canvas is technically transparent?
-		// In resampleTriangle we fill white. So image data is filled with image pixels (opaque).
-		// In precomputeAtlas we fill white.
-		// So comparison is always opaque.
-
-		for (const task of tasks) {
-			let bestError = Infinity;
-			let bestCandidate: RenderedCandidate | null = null; // null = empty
-
-			// 1. Check Pattern Candidates
-			for (const cand of this.candidates) {
-				const err = this.calculateRMSE(task.targetBuffer, cand.buffer);
-				if (err < bestError) {
-					bestError = err;
-					bestCandidate = cand;
-				}
-			}
-
-			// 2. Check Empty (No Insert)
-			const emptyError = this.calculateRMSE(task.targetBuffer, emptyBuffer);
-
-			// Apply Density Logic (Ratio-based)
-			// User Feedback: Linear scaling removes "light" pieces indiscriminately because their absolute error is small.
-			// Solution: Use Normalized Improvement.
-			// Score = How much better is the Pattern than Empty? (0.0 to 1.0)
-
-			// Avoid divide by zero for pure white inputs
-			if (emptyError < 1.0) {
-				// Input is basically white. Empty is perfect.
-				bestCandidate = null;
-			} else {
-				// Calculate Improvement Ratio: (Empty - Pattern) / Empty
-				// Example: Empty=100, Pattern=20. Imp = 80/100 = 0.8 (Strong Match)
-				// Example: Empty=10, Pattern=2. Imp = 8/10 = 0.8 (Strong Match, Light)
-				// Example: Empty=100, Pattern=90. Imp = 10/100 = 0.1 (Weak Match, Noise)
-
-				const improvement = (emptyError - bestError) / emptyError;
-
-				// Map Density Slider (0..2) to Threshold
-				// 1.0 = Default. Threshold = 0.05 (Require 5% improvement to justify ink)
-				// 0.0 = Sparse. Threshold = 0.5 (Require 50% improvement)
-				// 2.0 = Force. Threshold goes negative (Force fill)
-
-				// Base threshold at density=1.0
-				// Standard: We want density 0.8 to be "clean".
-
-				// Let's model:
-				// Density 0.0 -> Threshold 0.6 (High bar)
-				// Density 1.0 -> Threshold 0.0 (Low bar, just allow any improvement)
-				// Density >1.0 -> Boost the score artificially?
-
-				let threshold = 0.0;
-				if (density <= 1.0) {
-					// 0.0 -> 0.6, 1.0 -> 0.0
-					threshold = 0.6 * (1.0 - density);
-				} else {
-					// Density > 1.0: We start allowing patterns even if they are WORSE than empty (forcing).
-					// Range 1.0 to 2.0
-					// Threshold 0.0 down to -0.5?
-					threshold = -0.5 * (density - 1.0);
-				}
-
-				if (improvement < threshold) {
-					bestCandidate = null;
-				}
-			}
-
-			results.push({
-				row: task.row,
-				col: task.col,
-				patternId: bestCandidate ? bestCandidate.patternId : '', // Empty ID
-				rotation: bestCandidate ? bestCandidate.rotation : 0,
-				color: bestCandidate ? bestCandidate.color : 'transparent',
-				error: bestCandidate ? bestError : emptyError
-			});
-		}
-		return results;
-	}
-
-	// NEW ALGORITHM: Tone Mapping
+	// Tone Mapping Algorithm
 	// 1. Find dominant color of target -> Pick Material
 	// 2. Find "darkness" of target -> Pick Pattern Density
 	private solveToneMapped(tasks: GenerateTask[], densityMultiplier: number): GenerationResult[] {
@@ -828,26 +720,6 @@ export class KumikoGenerator {
 			distributeError(task.row + 1, task.col + 1, 1 / 16); // Down-Right
 		}
 		return results;
-	}
-
-	private calculateRMSE(buf1: Uint8ClampedArray, buf2: Uint8ClampedArray): number {
-		let sum = 0;
-		// Iterate R, G, B. Ignore Alpha for RMSE?
-		// Shape is mostly defined by contrast.
-		for (let i = 0; i < buf1.length; i += 4) {
-			// Check Alpha
-			// If pixel is outside triangle (Alpha 0), ignore it
-			// Assuming buf2 (Atlas) has clean alpha logic.
-			// Actually, we clipped both.
-
-			// Simple Euclidean distance in RGB space
-			const rDiff = buf1[i] - buf2[i];
-			const gDiff = buf1[i + 1] - buf2[i + 1];
-			const bDiff = buf1[i + 2] - buf2[i + 2];
-
-			sum += rDiff * rDiff + gDiff * gDiff + bDiff * bDiff;
-		}
-		return Math.sqrt(sum / (buf1.length / 4));
 	}
 }
 
