@@ -10,6 +10,8 @@ export interface KumikoState {
 	startOrientation: Orientation;
 	availablePatterns: KumikoPattern[];
 	colors: string[];
+	gridColor: string; // New: Color of the main framework
+	backImageOpacity: number; // New: Visibility of background
 	image: string | null;
 	isGenerating: boolean;
 	hasGenerated: boolean;
@@ -29,6 +31,8 @@ function createWizardState() {
 		startOrientation: 'down',
 		availablePatterns: ['1', '5'],
 		colors: ['#FFFFFF', '#000000', '#D2B48C'], // Default wood color
+		gridColor: '#E6D7C3', // Light wood
+		backImageOpacity: 0.3,
 		image: null,
 		isGenerating: false,
 		hasGenerated: false,

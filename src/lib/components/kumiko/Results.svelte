@@ -190,9 +190,21 @@
 					<h2 class="text-2xl font-semibold tracking-tight">Generation Complete</h2>
 					<p class="text-muted-foreground">Here is your Kumiko design and piece list.</p>
 				</div>
-				<Button variant="outline" onclick={() => (wizardState.config.hasGenerated = false)}>
-					Regenerate
-				</Button>
+                <div class="flex items-center gap-2">
+                     <div class="flex items-center gap-2 border rounded p-2 text-sm">
+                        <label for="gridC" class="font-medium px-1">Grid:</label>
+                        <input id="gridC" type="color" bind:value={wizardState.config.gridColor} class="h-6 w-6 border-none p-0 cursor-pointer" />
+                        
+                        {#if wizardState.config.image}
+                            <label for="bgOp" class="font-medium pl-2 border-l">Image:</label>
+                            <input id="bgOp" type="range" min="0" max="1" step="0.1" title="Background opacity" class="w-20" bind:value={wizardState.config.backImageOpacity} />
+                        {/if}
+                    </div>
+
+                    <Button variant="outline" onclick={() => (wizardState.config.hasGenerated = false)}>
+                        Regenerate
+                    </Button>
+                </div>
 			</div>
 		</div>
 
@@ -203,15 +215,6 @@
 					<div
 						class="relative flex aspect-square w-full items-center justify-center bg-secondary/20 p-8"
 					>
-						<!-- Mock Preview Visualization -->
-						{#if wizardState.config.image}
-							<div
-								class="pointer-events-none absolute inset-0 opacity-20"
-								style="background-image: url({wizardState.config
-									.image}); background-size: cover; background-position: center;"
-							></div>
-						{/if}
-
 						<div
 							style="width: 100%; aspect-ratio: {wizardState.config.startOrientation === 'up' ||
 							wizardState.config.startOrientation === 'down'
@@ -220,21 +223,26 @@
 									' / ' +
 									wizardState.config.rows * 10}; position: relative; z-index: 10;"
 						>
+                            <!-- Image aligned to the grid container -->
+                            {#if wizardState.config.image}
+                                <div
+                                    class="pointer-events-none absolute inset-0 transition-opacity duration-300"
+                                    style="
+                                        background-image: url({wizardState.config.image}); 
+                                        background-size: 100% 100%; 
+                                        background-position: center;
+                                        opacity: {wizardState.config.backImageOpacity};
+                                    "
+                                ></div>
+                            {/if}
+
 							<svg
 								viewBox={viewboxParams}
 								class="absolute inset-0 h-full w-full"
 								preserveAspectRatio="none"
 							>
 								{#each triangles as tri (tri)}
-                                    <!-- Background shape -->
-									<polygon
-										points={tri.points}
-										fill="transparent"
-										stroke="currentColor"
-										stroke-width="0.1"
-										class="text-muted/10"
-									/>
-                                    
+                                    <!-- Background grid structure -->
                                     {#if tri.patternId}
                                         {@const pat = KUMIKO_PATTERNS.find(p => p.id === tri.patternId)}
                                         {#if pat}
@@ -244,20 +252,24 @@
                                                 rotate({tri.rotation})
                                                 scale({10/288}) 
                                                 translate(-144, -166)
-                                            ">
-                                                <g stroke={tri.fill} stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                            "
+                                            style="color: {tri.fill}"
+                                            >
+                                                <g stroke="currentColor" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round">
                                                     {@html pat.path}
                                                 </g>
                                             </g>
                                         {/if}
-                                    {:else}
-                                        <!-- Fallback visualization for non-generated state -->
-                                        <polygon
-                                            points={tri.points}
-                                            fill={tri.fill}
-                                            class="opacity-50"
-                                        />
                                     {/if}
+
+                                    <!-- Grid Frame (Drawn on top) -->
+									<polygon
+										points={tri.points}
+										fill="transparent"
+										stroke={wizardState.config.gridColor}
+										stroke-width="0.8" 
+                                        stroke-linejoin="round"
+									/>
 								{/each}
 							</svg>
 						</div>
