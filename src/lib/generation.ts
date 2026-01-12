@@ -346,7 +346,7 @@ export class KumikoGenerator {
 
 						for (let c = -1; c < cMax; c++) {
 							const xBase = c * (s / 2) + xOffset;
-							
+
 							// Boundary Check: Exclude partial triangles
 							// xBase is left edge. xBase+s is right edge.
 							// Must be strictly within [0, gridW_units]
@@ -354,11 +354,11 @@ export class KumikoGenerator {
 							if (xBase < -0.01 || xBase + s > gridW_units + 0.01) continue;
 
 							const isDown = (r + c) % 2 === 0;
-							
+
 							// Points mapping for debug/resampling
-							// We only need the bounding box for the simple crop, 
+							// We only need the bounding box for the simple crop,
 							// but we need precise orientation for the rotation.
-							
+
 							const p1 = { x: xBase, y: isDown ? yMin : yMin + h }; // Base L
 							const p2 = { x: xBase + s, y: isDown ? yMin : yMin + h }; // Base R
 							const p3 = { x: xBase + s / 2, y: isDown ? yMin + h : yMin }; // Point
@@ -368,7 +368,13 @@ export class KumikoGenerator {
 							const sP2 = { x: p2.x * scaleX, y: p2.y * scaleY };
 							const sP3 = { x: p3.x * scaleX, y: p3.y * scaleY };
 
-							const targetBuffer = this.resampleTriangle(srcCtx, sP1, sP2, sP3, isDown ? 'down' : 'up');
+							const targetBuffer = this.resampleTriangle(
+								srcCtx,
+								sP1,
+								sP2,
+								sP3,
+								isDown ? 'down' : 'up'
+							);
 
 							tasks.push({ row: r, col: c, isDown, targetBuffer });
 						}
@@ -377,7 +383,7 @@ export class KumikoGenerator {
 					// --- Vertical Processing (Left/Right) ---
 					// Columns stack horizontally (step h).
 					// Rows stack vertically (step s/2).
-					const yOffset = startOrientation === 'left' ? 0 : s / 2; 
+					const yOffset = startOrientation === 'left' ? 0 : s / 2;
 
 					for (let c = 0; c < cols; c++) {
 						const xMin = c * h;
@@ -394,20 +400,20 @@ export class KumikoGenerator {
 							// In vertical grid, we usually alternate Left (<) and Right (>).
 							// Let's assume standard grid connectivity.
 							const isRight = (r + c) % 2 !== 0; // Tweak this if needed to match visual
-							
+
 							// Valid Triangle?
 							// Left (<): Point at xMin. Base at xMax.
 							// Right (>): Point at xMax. Base at xMin.
-							
+
 							// However, our xBase/yBase logic assumes strict grid slots.
 							// x range: [xMin, xMin + h]
 							// y range: [yBase, yBase + s]
-							
+
 							// If Left (<): Vertices (xMin+h, yBase), (xMin+h, yBase+s), (xMin, yBase+s/2)
 							// If Right (>): Vertices (xMin, yBase), (xMin, yBase+s), (xMin+h, yBase+s/2)
 
 							let p1, p2, p3;
-							
+
 							if (!isRight) {
 								// Left (<)
 								p1 = { x: xMin + h, y: yBase }; // Top Right (Base Top)
@@ -423,8 +429,14 @@ export class KumikoGenerator {
 							const sP1 = { x: p1.x * scaleX, y: p1.y * scaleY };
 							const sP2 = { x: p2.x * scaleX, y: p2.y * scaleY };
 							const sP3 = { x: p3.x * scaleX, y: p3.y * scaleY };
-							
-							const targetBuffer = this.resampleTriangle(srcCtx, sP1, sP2, sP3, isRight ? 'right' : 'left');
+
+							const targetBuffer = this.resampleTriangle(
+								srcCtx,
+								sP1,
+								sP2,
+								sP3,
+								isRight ? 'right' : 'left'
+							);
 
 							tasks.push({ row: r, col: c, isDown: false, targetBuffer });
 						}

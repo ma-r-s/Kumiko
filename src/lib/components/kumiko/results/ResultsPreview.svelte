@@ -13,7 +13,7 @@
 
 		if (!isVertical) {
 			const xOffset = startOrientation === 'up' ? s / 2 : 0;
-            const gridW = cols * s;
+			const gridW = cols * s;
 
 			for (let r = 0; r < rows; r++) {
 				const yMin = r * h;
@@ -21,26 +21,26 @@
 
 				for (let c = -1; c < 2 * cols + 1; c++) {
 					const xBase = c * (s / 2) + xOffset;
-					
-                    // Boundary Check: prevent partial triangles
-                    if (xBase < -0.01 || xBase + s > gridW + 0.01) continue;
-                    
+
+					// Boundary Check: prevent partial triangles
+					if (xBase < -0.01 || xBase + s > gridW + 0.01) continue;
+
 					const isDown = (r + c) % 2 === 0;
 
 					let points = '';
 					let centroid = { x: 0, y: 0 };
-                    let baseRotation = 0;
+					let baseRotation = 0;
 
 					if (isDown) {
 						// Down (V)
 						points = `${xBase},${yMin} ${xBase + s},${yMin} ${xBase + s / 2},${yMax}`;
 						centroid = { x: xBase + s / 2, y: yMin + h / 3 };
-                        baseRotation = 180;
+						baseRotation = 180;
 					} else {
 						// Up (A)
 						points = `${xBase},${yMax} ${xBase + s},${yMax} ${xBase + s / 2},${yMin}`;
 						centroid = { x: xBase + s / 2, y: yMax - h / 3 };
-                        baseRotation = 0;
+						baseRotation = 0;
 					}
 
 					const match = layout.find((l) => l.row === r && l.col === c);
@@ -53,54 +53,54 @@
 				}
 			}
 		} else {
-            // Vertical Mode (Left/Right)
-            const yOffset = startOrientation === 'left' ? 0 : s / 2;
-            const gridH = rows * s;
+			// Vertical Mode (Left/Right)
+			const yOffset = startOrientation === 'left' ? 0 : s / 2;
+			const gridH = rows * s;
 
-            for (let c = 0; c < cols; c++) {
-                const xMin = c * h;
-                const xMax = (c + 1) * h;
+			for (let c = 0; c < cols; c++) {
+				const xMin = c * h;
+				const xMax = (c + 1) * h;
 
-                for (let r = -1; r < 2 * rows + 1; r ++) {
-                    const yBase = r * (s / 2) + yOffset;
-                    
-                    if (yBase < -0.01 || yBase + s > gridH + 0.01) continue;
+				for (let r = -1; r < 2 * rows + 1; r++) {
+					const yBase = r * (s / 2) + yOffset;
 
-                    // Parity Logic (Must match generation.ts)
-                    const isRight = (r + c) % 2 !== 0; 
-                    
-                    let points = '';
-                    let centroid = { x : 0, y: 0};
-                    let baseRotation = 0;
+					if (yBase < -0.01 || yBase + s > gridH + 0.01) continue;
 
-                    if (!isRight) {
-                        // Left (<)
-                        // Points: TopRight, BotRight, PointLeft
-                        points = `${xMax},${yBase} ${xMax},${yBase + s} ${xMin},${yBase + s / 2}`;
-                        // Centroid for < triangle. 
-                        // x = (xMax + xMax + xMin)/3 = (2xMax + xMin)/3 = (2(c+1)h + ch)/3 = (2ch + 2h + ch)/3 = ch + 2h/3
-                        centroid = { x: xMin + (2 * h) / 3, y: yBase + s / 2 };
-                        baseRotation = -90; // Point Left
-                    } else {
-                        // Right (>)
-                        // Points: TopLeft, BotLeft, PointRight
-                        points = `${xMin},${yBase} ${xMin},${yBase + s} ${xMax},${yBase + s / 2}`;
-                        // Centroid for > triangle.
-                        // x = (xMin + xMin + xMax)/3 = (2xMin + xMax)/3 = (2ch + ch + h)/3 = ch + h/3
-                        centroid = { x: xMin + h / 3, y: yBase + s / 2 };
-                        baseRotation = 90; // Point Right
-                    }
+					// Parity Logic (Must match generation.ts)
+					const isRight = (r + c) % 2 !== 0;
 
-                    const match = layout.find((l) => l.row === r && l.col === c);
+					let points = '';
+					let centroid = { x: 0, y: 0 };
+					let baseRotation = 0;
+
+					if (!isRight) {
+						// Left (<)
+						// Points: TopRight, BotRight, PointLeft
+						points = `${xMax},${yBase} ${xMax},${yBase + s} ${xMin},${yBase + s / 2}`;
+						// Centroid for < triangle.
+						// x = (xMax + xMax + xMin)/3 = (2xMax + xMin)/3 = (2(c+1)h + ch)/3 = (2ch + 2h + ch)/3 = ch + 2h/3
+						centroid = { x: xMin + (2 * h) / 3, y: yBase + s / 2 };
+						baseRotation = -90; // Point Left
+					} else {
+						// Right (>)
+						// Points: TopLeft, BotLeft, PointRight
+						points = `${xMin},${yBase} ${xMin},${yBase + s} ${xMax},${yBase + s / 2}`;
+						// Centroid for > triangle.
+						// x = (xMin + xMin + xMax)/3 = (2xMin + xMax)/3 = (2ch + ch + h)/3 = ch + h/3
+						centroid = { x: xMin + h / 3, y: yBase + s / 2 };
+						baseRotation = 90; // Point Right
+					}
+
+					const match = layout.find((l) => l.row === r && l.col === c);
 
 					const fill = match ? match.color : 'transparent';
 					const patternId = match ? match.patternId : null;
 					const rotation = match ? match.rotation : 0;
 
 					res.push({ points, fill, centroid, patternId, rotation, baseRotation });
-                }
-            }
-        }
+				}
+			}
+		}
 		return res;
 	});
 
