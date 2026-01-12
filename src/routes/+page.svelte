@@ -3,7 +3,6 @@
 	import PanelSize from '$lib/components/kumiko/PanelSize.svelte';
 	import PatternSelect from '$lib/components/kumiko/PatternSelect.svelte';
 	import ColorPalette from '$lib/components/kumiko/ColorPalette.svelte';
-	import ImageUpload from '$lib/components/kumiko/ImageUpload.svelte';
 	import Results from '$lib/components/kumiko/Results.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Separator } from '$lib/components/ui/separator';
@@ -14,7 +13,6 @@
 		{ title: 'Dimensions', component: PanelSize },
 		{ title: 'Patterns', component: PatternSelect },
 		{ title: 'Palette', component: ColorPalette },
-		{ title: 'Upload', component: ImageUpload },
 		{ title: 'Generate', component: Results }
 	];
 

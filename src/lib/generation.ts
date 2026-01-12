@@ -436,24 +436,50 @@ export class KumikoGenerator {
 			// 2. Check Empty (No Insert)
 			const emptyError = this.calculateRMSE(task.targetBuffer, emptyBuffer);
 
-			// Apply Density Bias
-			// "Density" controls how hard it is to beat "Empty".
-			// We scale the Empty Error.
-			// If Density is Low (0.0), EmptyError becomes Small (0.0). Hard for Patterns to beat 0.
-			// If Density is High (1.0), EmptyError is Actual. Patterns can beat it naturally.
+			// Apply Density Logic (Ratio-based)
+			// User Feedback: Linear scaling removes "light" pieces indiscriminately because their absolute error is small.
+			// Solution: Use Normalized Improvement.
+			// Score = How much better is the Pattern than Empty? (0.0 to 1.0)
 
-			const adjustedEmptyError = emptyError * density; // Simple linear scaling
+			// Avoid divide by zero for pure white inputs
+			if (emptyError < 1.0) {
+				// Input is basically white. Empty is perfect.
+				bestCandidate = null;
+			} else {
+				// Calculate Improvement Ratio: (Empty - Pattern) / Empty
+				// Example: Empty=100, Pattern=20. Imp = 80/100 = 0.8 (Strong Match)
+				// Example: Empty=10, Pattern=2. Imp = 8/10 = 0.8 (Strong Match, Light)
+				// Example: Empty=100, Pattern=90. Imp = 10/100 = 0.1 (Weak Match, Noise)
 
-			// Also, maybe we want a minimum threshold?
-			// If the image is PURE WHITE, emptyError is 0. Patterns > 0. Empty wins naturally.
-			// If image is LIGHT GRAY, emptyError is 5. Pattern is 10. Empty wins.
-			// If image is BLACK LINE, emptyError is 50. Pattern matching line is 10. Pattern wins.
+				const improvement = (emptyError - bestError) / emptyError;
 
-			// If we reduce emptyError to 0.5 * 50 = 25. Pattern (10) still wins.
-			// If density 0.1, emptyError = 5. Pattern (10) loses. Empty wins!
+				// Map Density Slider (0..2) to Threshold
+				// 1.0 = Default. Threshold = 0.05 (Require 5% improvement to justify ink)
+				// 0.0 = Sparse. Threshold = 0.5 (Require 50% improvement)
+				// 2.0 = Force. Threshold goes negative (Force fill)
 
-			if (adjustedEmptyError < bestError) {
-				bestCandidate = null; // Pick Empty
+				// Base threshold at density=1.0
+				// Standard: We want density 0.8 to be "clean".
+
+				// Let's model:
+				// Density 0.0 -> Threshold 0.6 (High bar)
+				// Density 1.0 -> Threshold 0.0 (Low bar, just allow any improvement)
+				// Density >1.0 -> Boost the score artificially?
+
+				let threshold = 0.0;
+				if (density <= 1.0) {
+					// 0.0 -> 0.6, 1.0 -> 0.0
+					threshold = 0.6 * (1.0 - density);
+				} else {
+					// Density > 1.0: We start allowing patterns even if they are WORSE than empty (forcing).
+					// Range 1.0 to 2.0
+					// Threshold 0.0 down to -0.5?
+					threshold = -0.5 * (density - 1.0);
+				}
+
+				if (improvement < threshold) {
+					bestCandidate = null;
+				}
 			}
 
 			results.push({
