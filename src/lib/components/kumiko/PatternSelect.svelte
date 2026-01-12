@@ -3,6 +3,11 @@
 	import { KUMIKO_PATTERNS } from '$lib/patterns';
 	import Check from '@lucide/svelte/icons/check';
 
+	import { Switch } from "$lib/components/ui/switch";
+    import { Label } from "$lib/components/ui/label";
+
+    let showBorders = $state(true);
+
 	function togglePattern(id: string) {
 		if (wizardState.config.availablePatterns.includes(id)) {
 			wizardState.config.availablePatterns = wizardState.config.availablePatterns.filter(
@@ -15,12 +20,18 @@
 </script>
 
 <div class="space-y-6">
-	<div class="space-y-2">
-		<h2 class="text-2xl font-semibold tracking-tight">Select Patterns</h2>
-		<p class="text-muted-foreground">
-			Click directly on the inserts you want to include in your panel generation.
-		</p>
-	</div>
+	<div class="flex items-center justify-between">
+        <div class="space-y-1">
+            <h2 class="text-2xl font-semibold tracking-tight">Select Patterns</h2>
+            <p class="text-muted-foreground">
+                Click directly on the inserts you want to include in your panel generation.
+            </p>
+        </div>
+        <div class="flex items-center space-x-2">
+            <Switch id="show-borders" bind:checked={showBorders} />
+            <Label for="show-borders">Show Frame</Label>
+        </div>
+    </div>
 
 	<div class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 		{#each KUMIKO_PATTERNS as pattern (pattern.id)}
@@ -56,7 +67,24 @@
 							class="h-full w-full text-foreground"
 							class:text-primary={isSelected}
 						>
-							{@html pattern.path}
+                            <!-- Triangle Clip Path for "Frame Hiding" -->
+                            <defs>
+                                <clipPath id="frame-clip-{pattern.id}">
+                                     <!-- 
+                                        Triangle Vertices: 144,0 | 288,250 | 0,250 
+                                        Centroid approx at 144, 166. 
+                                        Scale 0.85 to inset.
+                                     -->
+                                     <path 
+                                        d="M144.037 10 L278 240 L10 240 Z"
+                                     />
+                                     <!-- Note: Using manual coordinates for safety instead of transform which can be flaky in some browsers inside clipPath -->
+                                </clipPath>
+                            </defs>
+                            
+                            <g clip-path={!showBorders ? `url(#frame-clip-${pattern.id})` : undefined}>
+							    {@html pattern.path}
+                            </g>
 						</svg>
 					</div>
 				</div>

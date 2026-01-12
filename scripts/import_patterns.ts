@@ -96,8 +96,12 @@ async function main() {
 	name: string;
 	description: string;
     path: string; // Full SVG content including border
-    pathNoBorder: string; // SVG content with the outer triangle frame removed
     viewBox: string;
+}
+
+export const KUMIKO_PATTERNS: KumikoPatternDef[] = ${JSON.stringify(patterns, null, 4)};
+`;
+
 	writeFileSync(OUT_FILE, fileContent);
 	console.log(`Successfully wrote to ${OUT_FILE}`);
 }
