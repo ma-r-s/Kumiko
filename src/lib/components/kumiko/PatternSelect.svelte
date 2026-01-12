@@ -1,22 +1,9 @@
 <script lang="ts">
-	import { wizardState, type KumikoPattern } from '$lib/state.svelte';
-	import {
-		Card,
-		CardContent,
-		CardHeader,
-		CardTitle,
-		CardDescription
-	} from '$lib/components/ui/card';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { wizardState } from '$lib/state.svelte';
+	import { KUMIKO_PATTERNS } from '$lib/patterns';
+	import Check from '@lucide/svelte/icons/check';
 
-	const patterns: { id: KumikoPattern; name: string; description: string }[] = [
-		{ id: 'asanoha', name: 'Asanoha', description: 'Hemp leaf pattern. Geometric triangles.' },
-		{ id: 'goma', name: 'Goma', description: 'Sesame seed pattern. Diamond shapes.' },
-		{ id: 'sakura', name: 'Sakura', description: 'Cherry blossom inspired.' },
-		{ id: 'hishi', name: 'Hishi', description: 'Simple diamond lattice.' }
-	];
-
-	function togglePattern(id: KumikoPattern) {
+	function togglePattern(id: string) {
 		if (wizardState.config.availablePatterns.includes(id)) {
 			wizardState.config.availablePatterns = wizardState.config.availablePatterns.filter(
 				(p) => p !== id
@@ -30,64 +17,58 @@
 <div class="space-y-6">
 	<div class="space-y-2">
 		<h2 class="text-2xl font-semibold tracking-tight">Select Patterns</h2>
-		<p class="text-muted-foreground">Choose which Kumiko styles can be used for the generation.</p>
+		<p class="text-muted-foreground">
+			Click directly on the inserts you want to include in your panel generation.
+		</p>
 	</div>
 
-	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-		{#each patterns as pattern (pattern.id)}
+	<div class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+		{#each KUMIKO_PATTERNS as pattern (pattern.id)}
 			{@const isSelected = wizardState.config.availablePatterns.includes(pattern.id)}
-			<button class="group text-left" onclick={() => togglePattern(pattern.id)}>
-				<Card
-					class="h-full transition-all {isSelected
-						? 'border-primary ring-2 ring-primary'
-						: 'hover:border-primary/50'}"
+			<button
+				class="group relative flex flex-col gap-2 rounded-lg text-left focus:outline-none"
+				onclick={() => togglePattern(pattern.id)}
+			>
+				<!-- Aspect Square Card for Visual -->
+				<div
+					class="relative aspect-square w-full overflow-hidden rounded-xl border-2 transition-all duration-200 {isSelected
+						? 'border-primary bg-primary/5'
+						: 'border-muted hover:border-primary/50'}"
 				>
-					<CardHeader>
-						<div class="flex items-center justify-between">
-							<CardTitle>{pattern.name}</CardTitle>
-							<Checkbox checked={isSelected} />
-						</div>
-						<CardDescription>{pattern.description}</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<!-- Placeholder for visual pattern representation -->
+					<!-- Selection Indicator -->
+					{#if isSelected}
 						<div
-							class="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md bg-secondary/30"
+							class="absolute top-2 right-2 z-10 flex h-6 w-6 animate-in items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm zoom-in-50"
 						>
-							{#if pattern.id === 'asanoha'}
-								<svg
-									viewBox="0 0 100 100"
-									class="h-full w-full stroke-primary/40 opacity-50"
-									stroke-width="2"
-								>
-									<path d="M50 0 L100 25 L100 75 L50 100 L0 75 L0 25 Z" fill="none" />
-									<path
-										d="M50 50 L50 0 M50 50 L100 25 M50 50 L100 75 M50 50 L50 100 M50 50 L0 75 M50 50 L0 25"
-									/>
-								</svg>
-							{:else if pattern.id === 'goma'}
-								<svg
-									viewBox="0 0 100 100"
-									class="h-full w-full stroke-primary/40 opacity-50"
-									stroke-width="2"
-								>
-									<rect
-										x="25"
-										y="25"
-										width="50"
-										height="50"
-										transform="rotate(45 50 50)"
-										fill="none"
-									/>
-									<line x1="0" y1="50" x2="100" y2="50" />
-									<line x1="50" y1="0" x2="50" y2="100" />
-								</svg>
-							{:else}
-								<span class="text-xs text-muted-foreground">Preview</span>
-							{/if}
+							<Check class="h-3.5 w-3.5" strokeWidth={3} />
 						</div>
-					</CardContent>
-				</Card>
+					{/if}
+
+					<!-- SVG Representation -->
+					<div
+						class="flex h-full w-full items-center justify-center p-4"
+						class:opacity-100={isSelected}
+						class:opacity-70={!isSelected}
+						class:group-hover:opacity-100={!isSelected}
+					>
+						<svg
+							viewBox={pattern.viewBox}
+							class="h-full w-full text-foreground"
+							class:text-primary={isSelected}
+						>
+							{@html pattern.path}
+						</svg>
+					</div>
+				</div>
+
+				<!-- Label -->
+				<div class="space-y-0.5 px-1">
+					<span class="block text-sm font-medium transition-colors" class:text-primary={isSelected}>
+						{pattern.name}
+					</span>
+					<span class="line-clamp-1 block text-xs text-muted-foreground">{pattern.description}</span
+					>
+				</div>
 			</button>
 		{/each}
 	</div>

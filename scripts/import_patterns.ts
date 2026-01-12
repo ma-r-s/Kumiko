@@ -1,0 +1,105 @@
+import { writeFileSync } from 'fs';
+
+const OUT_FILE = 'src/lib/patterns.ts';
+
+async function main() {
+	console.log('Fetching pattern list...');
+
+	// Using a Map to ensure unique IDs if names overlap
+	const patterns = [];
+
+	const processDir = async (dirPath, type) => {
+		const url = `https://api.github.com/repos/Wattenberger/kumiko/contents/${dirPath}`;
+		console.log(`Querying ${url}...`);
+		const res = await fetch(url, { headers: { 'User-Agent': 'Bun-Script' } });
+
+		if (!res.ok) {
+			console.error(`Failed to fetch ${dirPath}: ${res.status} ${res.statusText}`);
+			return;
+		}
+
+		const files = await res.json();
+
+		// Sort files to keep order (a, b, c or asa-no-ha1, 2...)
+		files.sort((a, b) =>
+			a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+		);
+
+		for (const file of files) {
+			if (file.name.endsWith('.svg')) {
+				console.log(`Processing ${file.name}...`);
+				const rawRes = await fetch(file.download_url);
+				const svgText = await rawRes.text();
+
+				// Parse SVG - Very basic regex parsing
+				const viewBoxMatch = svgText.match(/viewBox="([^"]+)"/);
+				const viewBox = viewBoxMatch ? viewBoxMatch[1] : '0 0 100 100';
+
+				let content = svgText
+					.replace(/<\?xml[^>]*\?>/g, '')
+					.replace(/<!DOCTYPE[^>]*>/g, '')
+					.replace(/<!--[\s\S]*?-->/g, '')
+					.replace(/<svg[^>]*>/, '')
+					.replace(/<\/svg>/, '')
+					.trim();
+
+				// Clean up existing attributes from inner elements so they inherit from our wrapper
+				// This handles cases where attributes were on the <svg> tag (and lost) or on inner elements
+				content = content
+					.replace(/fill="[^"]*"/g, '')
+					.replace(/stroke="[^"]*"/g, '')
+					.replace(/stroke-width="[^"]*"/g, '')
+					.replace(/vector-effect="[^"]*"/g, '');
+
+				// Wrap in a group with our standard attributes
+				// This fixes issues where styles were defined on the root <svg> element
+				content = `<g fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${content}</g>`;
+
+				const id = file.name.replace('.svg', '');
+				let name = id;
+				let description = 'Traditional pattern';
+
+				if (type === 'named') {
+					// asa-no-ha1 -> Asanoha 1
+					name = id
+						.split('-')
+						.map((s) => s.charAt(0).toUpperCase() + s.slice(1)) // Capitalize words
+						.join(' ')
+						.replace(/(\d+)$/, ' $1'); // Space before number
+
+					description = `Standard ${name.split(' ')[0]} pattern`;
+				} else if (type === 'lettered') {
+					// a, b, c -> Pattern A, Pattern B
+					name = `Pattern ${id.toUpperCase()}`;
+					description = 'Geometric variation';
+				}
+
+				patterns.push({
+					id,
+					name,
+					description,
+					viewBox,
+					path: content
+				});
+			}
+		}
+	};
+
+	await processDir('src/components/patterns/named', 'named');
+	await processDir('src/components/patterns', 'lettered');
+
+	console.log(`Found ${patterns.length} patterns.`);
+
+	// Create the TS file content
+	const fileContent = `export interface KumikoPatternDef {
+	id: string;
+	name: string;
+	description: string;
+    path: string; // Full SVG content including border
+    pathNoBorder: string; // SVG content with the outer triangle frame removed
+    viewBox: string;
+	writeFileSync(OUT_FILE, fileContent);
+	console.log(`Successfully wrote to ${OUT_FILE}`);
+}
+
+main().catch(console.error);

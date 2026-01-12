@@ -56,8 +56,6 @@
 				const yMin = r * h;
 				const yMax = (r + 1) * h;
 
-				const isEvenRow = r % 2 === 0;
-
 				// We generate 2*cols triangles roughly.
 				// If offset, we might need one more or shift index.
 				for (let c = -1; c < 2 * cols + 1; c++) {
@@ -278,7 +276,7 @@
 								class="absolute inset-0 h-full w-full"
 								preserveAspectRatio="none"
 							>
-								{#each triangles as tri, i}
+								{#each triangles as tri (tri)}
 									<polygon
 										points={tri.points}
 										fill={tri.fill}

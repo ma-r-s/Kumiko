@@ -1,4 +1,4 @@
-export type KumikoPattern = 'asanoha' | 'goma' | 'sakura' | 'hishi';
+export type KumikoPattern = string;
 
 export type Orientation = 'up' | 'down' | 'left' | 'right';
 
