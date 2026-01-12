@@ -116,7 +116,7 @@
 					>
 						<svg
 							viewBox={pattern.viewBox}
-							class="h-full w-full text-foreground"
+							class="h-full w-full overflow-visible text-foreground"
 							class:text-primary={isSelected}
 						>
 							<!-- Triangle Clip Path for "Frame Hiding" -->
