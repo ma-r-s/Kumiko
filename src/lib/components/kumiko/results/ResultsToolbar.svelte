@@ -3,11 +3,35 @@
 	import { Card } from '$lib/components/ui/card';
 	import { Label } from '$lib/components/ui/label';
 	import { Slider } from '$lib/components/ui/slider';
+
+	let { viewMode = $bindable('2d') } = $props();
 </script>
 
 <!-- Controls Toolbar -->
 <Card class="p-4">
 	<div class="flex flex-wrap items-center gap-6">
+		<!-- View Mode Toggle -->
+		<div class="flex items-center rounded-lg border bg-muted p-1 text-muted-foreground">
+			<button
+				class:bg-background={viewMode === '2d'}
+				class:text-foreground={viewMode === '2d'}
+				class:shadow-sm={viewMode === '2d'}
+				class="rounded-md px-3 py-1 text-xs font-medium transition-all hover:text-foreground"
+				onclick={() => (viewMode = '2d')}
+			>
+				2D View
+			</button>
+			<button
+				class:bg-background={viewMode === '3d'}
+				class:text-foreground={viewMode === '3d'}
+				class:shadow-sm={viewMode === '3d'}
+				class="rounded-md px-3 py-1 text-xs font-medium transition-all hover:text-foreground"
+				onclick={() => (viewMode = '3d')}
+			>
+				3D View
+			</button>
+		</div>
+
 		<div class="flex items-center gap-2">
 			<label for="tb-grid-color" class="text-sm font-medium">Grid Color:</label>
 			<input

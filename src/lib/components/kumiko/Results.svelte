@@ -12,9 +12,19 @@
 
 	import ResultsToolbar from './results/ResultsToolbar.svelte';
 	import ResultsPreview from './results/ResultsPreview.svelte';
+	import Results3D from './results/Results3D.svelte';
 	import ResultsBom from './results/ResultsBOM.svelte';
 
 	let isDragging = $state(false);
+	let viewMode = $state('2d');
+	let is3DLoading = $state(false);
+
+	// Track when switching to 3D to show loading indicator
+	$effect(() => {
+		if (viewMode === '3d') {
+			is3DLoading = true;
+		}
+	});
 
 	let generator: KumikoGenerator | null = null;
 	let extractedTasks: GenerateTask[] = []; // Store tasks for live re-generation
@@ -110,6 +120,11 @@
 </script>
 
 <div class="space-y-6">
+	<!-- Toolbar & Actions -->
+	<div class="mb-4 flex flex-col gap-4">
+		<ResultsToolbar bind:viewMode />
+	</div>
+
 	<div class="flex items-center justify-between">
 		<div>
 			<h2 class="text-2xl font-semibold tracking-tight">Generate Kumiko Panel</h2>
@@ -162,9 +177,20 @@
 			</label>
 		</Card>
 	{:else}
-		<ResultsToolbar />
-
-		<ResultsPreview />
+		{#if viewMode === '3d'}
+			{#if is3DLoading}
+				<Card class="flex items-center justify-center p-12">
+					<div class="flex flex-col items-center gap-4">
+						<Loader2 class="h-8 w-8 animate-spin text-primary" />
+						<p class="text-sm text-muted-foreground">Building 3D scene...</p>
+					</div>
+				</Card>
+			{:else}
+				<Results3D onready={() => (is3DLoading = false)} />
+			{/if}
+		{:else}
+			<ResultsPreview />
+		{/if}
 
 		{#if wizardState.config.hasGenerated}
 			<ResultsBom />
