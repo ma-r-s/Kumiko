@@ -43,9 +43,12 @@
 		"vite": "^7.2.6"
 	},
 	"dependencies": {
+		"@threlte/core": "^8.3.1",
+		"@threlte/extras": "^9.7.1",
 		"@types/jspdf": "^2.0.0",
 		"html-to-image": "^1.11.13",
 		"jspdf": "^4.0.0",
-		"mode-watcher": "^1.1.0"
+		"mode-watcher": "^1.1.0",
+		"three": "^0.182.0"
 	}
 }
