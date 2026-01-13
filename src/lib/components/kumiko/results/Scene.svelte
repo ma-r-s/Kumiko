@@ -150,7 +150,7 @@
 {/each}
 
 {#each triangles as t (t.r + '-' + t.c)}
-	<T.Group position={[t.centroid.x, -t.centroid.y, 0]}>
+	<T.Group position={[t.centroid.x, -t.centroid.y, FRAME_DEPTH / 2]}>
 		{#if t.patternId}
 			{@const geom = getGeometry(t.patternId)}
 			{#if geom}
